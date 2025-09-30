@@ -1,0 +1,7 @@
+{
+  "name": "HDreamsAPP",
+  "description": "An application for user registration and login.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

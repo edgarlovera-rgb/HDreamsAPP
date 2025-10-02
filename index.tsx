@@ -17,7 +17,7 @@ const countries = [
   "Namibia", "Nauru", "Nepal", "Nicaragua", "Níger", "Nigeria", "Noruega", "Nueva Zelanda",
   "Omán", "Países Bajos", "Pakistán", "Palaos", "Panamá", "Papúa Nueva Guinea", "Paraguay", "Perú", "Polonia", "Portugal",
   "Reino Unido", "República Centroafricana", "República Checa", "República del Congo", "República Democrática del Congo", "República Dominicana", "Ruanda", "Rumanía", "Rusia",
-  "Samoa", "San Cristóbal y Nieves", "San Marino", "San Vicente y las Granadinas", "Santa Lucía", "Santo Tomé y Príncipe", "Senegal", "Serbia", "Seychelles", "Sierra Leona", "Singapur", "Siria", "Somalia", "Sri Lanka", "Suazilandia", "Sudáfrica", "Sudán", "Sudán del Sur", "Suecia", "Suiza", "Surinam",
+  "Samoa", "San Cristóbal y Nieves", "San Marino", "San Vicente y las Granadinad", "Santa Lucía", "Santo Tomé y Príncipe", "Senegal", "Serbia", "Seychelles", "Sierra Leona", "Singapur", "Siria", "Somalia", "Sri Lanka", "Suazilandia", "Sudáfrica", "Sudán", "Sudán del Sur", "Suecia", "Suiza", "Surinam",
   "Tailandia", "Tanzania", "Tayikistán", "Timor Oriental", "Togo", "Tonga", "Trinidad y Tobago", "Túnez", "Turkmenistán", "Turquía", "Tuvalu",
   "Ucrania", "Uganda", "Uruguay", "Uzbekistán", "Vanuatu", "Venezuela", "Vietnam",
   "Yemen", "Yibuti", "Zambia", "Zimbabue"
@@ -33,6 +33,7 @@ interface User {
     nationality: string;
     role: string;
     profilePicture?: string | null;
+    coverPicture?: string | null;
     ineOrCurp?: string;
     currentPosition?: string;
     assignedSupervisor?: string;
@@ -56,6 +57,13 @@ interface Folio {
     requestedService: string;
     solicitedPackage: string;
     registeredBy: string;
+    status?: string;
+    ordenDeServicio?: string;
+    numDeCliente?: string;
+    zona?: string;
+    fechaDePosteo?: string;
+    estatusPisa?: string;
+    pagado?: string;
     documents: {
         folioSiac?: string | null;
         idFront?: string | null;
@@ -98,25 +106,61 @@ interface Message {
     read: boolean;
 }
 
+interface ActivityLogEntry {
+    id: string;
+    timestamp: number;
+    userEmail: string;
+    userName: string;
+    action: 'login' | 'logout' | 'profile_update' | 'folio_registration';
+    details?: string;
+}
+
+interface Notification {
+    id: string;
+    recipientEmail: string;
+    type: 'message' | 'announcement' | 'approval' | 'folio';
+    message: string;
+    link: string; // The view to navigate to
+    timestamp: number;
+    read: boolean;
+}
+
 
 // Simple in-memory storage for users. In a real app, this would be a database.
 const storedUsers: { [key: string]: User } = {
-    'admin@example.com': { username: 'admin', password: 'adminpassword', fullName: 'Admin User', age: 30, dob: '1994-01-01', phone: '1234567890', nationality: 'N/A', role: 'admin', status: 'approved' },
-    'creator@example.com': { 
+    'admin@example.com': { username: 'admin', password: 'adminpassword', fullName: 'Admin User', age: 30, dob: '1994-01-01', phone: '1234567890', nationality: 'N/A', role: 'admin', status: 'approved', coverPicture: null },
+    'edgarlovera@heavenlydreams.com.mx': { 
         username: 'EdgarLovera', 
         password: 'Elovera9984', 
         fullName: 'Edgar Lovera (Creador)', 
-        age: 35, 
-        dob: '1989-01-01', 
-        phone: '0000000000', 
+        age: 27, 
+        dob: '1997-01-19', 
+        phone: '6621538398', 
         nationality: 'N/A', 
         role: 'admin', 
         status: 'approved',
-        description: "Genio, millonario, playboy, filántropo, dueño y fundador de Heavenly Dreams"
+        description: "Genio, millonario, playboy, filántropo, dueño y fundador de Heavenly Dreams",
+        coverPicture: null
     }
 };
 
 // --- HELPER FUNCTIONS ---
+const formatRelativeTime = (timestamp: number) => {
+    const now = new Date();
+    const seconds = Math.floor((now.getTime() - timestamp) / 1000);
+    let interval = seconds / 31536000;
+    if (interval > 1) return Math.floor(interval) + "y ago";
+    interval = seconds / 2592000;
+    if (interval > 1) return Math.floor(interval) + "mo ago";
+    interval = seconds / 86400;
+    if (interval > 1) return Math.floor(interval) + "d ago";
+    interval = seconds / 3600;
+    if (interval > 1) return Math.floor(interval) + "h ago";
+    interval = seconds / 60;
+    if (interval > 1) return Math.floor(interval) + "m ago";
+    return Math.floor(seconds) + "s ago";
+};
+
 const renderPositionWithStars = (position: string) => {
     const match = position.match(/(\d+)\s*estrellas?$/);
     if (!match) {
@@ -137,110 +181,97 @@ const renderPositionWithStars = (position: string) => {
 };
 
 
-// --- DASHBOARD VIEW COMPONENTS ---
+// --- UI COMPONENTS ---
+const Logo = ({ className = "" }: { className?: string }) => (
+    <div className={`logo-container ${className}`}>
+        <svg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'>
+            <circle cx='50' cy='50' r='50' fill='black' />
+            <text x='50' y='55' fontFamily='Arial, sans-serif' fontSize='50' fill='white' textAnchor='middle' dominantBaseline='middle' fontWeight='bold'>HD</text>
+        </svg>
+        <span className="logo-text">HDreamsAPP</span>
+    </div>
+);
 
-const CalendarView = ({ foliosByDate }: { foliosByDate: { [key: string]: number } }) => {
-    const [currentDate, setCurrentDate] = useState(new Date());
-
-    const handlePrevMonth = () => {
-        setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
-    };
-
-    const handleNextMonth = () => {
-        setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
-    };
-
-    const renderCalendar = () => {
-        const year = currentDate.getFullYear();
-        const month = currentDate.getMonth();
-        const firstDayOfMonth = new Date(year, month, 1);
-        const lastDayOfMonth = new Date(year, month + 1, 0);
-        const daysInMonth = lastDayOfMonth.getDate();
-        const startDayOfWeek = firstDayOfMonth.getDay(); 
-
-        const days = [];
-        
-        for (let i = 0; i < startDayOfWeek; i++) {
-            days.push(<div key={`empty-start-${i}`} className="day other-month"></div>);
-        }
-
-        for (let i = 1; i <= daysInMonth; i++) {
-            const dayDate = new Date(year, month, i);
-            const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
-            const foliosCount = foliosByDate[dateKey] || 0;
-            const today = new Date();
-            const isToday = dayDate.toDateString() === today.toDateString();
-            
-            days.push(
-                <div key={i} className={`day ${isToday ? 'today' : ''} ${foliosCount > 0 ? 'has-folios' : ''}`}>
-                    <span>{i}</span>
-                    {foliosCount > 0 && <span className="folio-count-badge">{foliosCount}</span>}
-                </div>
-            );
-        }
-        
-        const totalCells = days.length;
-        const remainingCells = (7 - (totalCells % 7)) % 7;
-        for (let i = 0; i < remainingCells; i++) {
-             days.push(<div key={`empty-end-${i}`} className="day other-month"></div>);
-        }
-
-        return days;
-    };
-
-    const monthName = currentDate.toLocaleString('es-ES', { month: 'long' });
-    const year = currentDate.getFullYear();
-
-    return (
-        <div className="calendar-card">
-            <h3>Ingresos de Folios</h3>
-            <div className="calendar-header">
-                <button onClick={handlePrevMonth}><i className="fas fa-chevron-left"></i></button>
-                <h4>{`${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${year}`}</h4>
-                <button onClick={handleNextMonth}><i className="fas fa-chevron-right"></i></button>
-            </div>
-            <div className="calendar-day-names">
-                <span>Dom</span>
-                <span>Lun</span>
-                <span>Mar</span>
-                <span>Mié</span>
-                <span>Jue</span>
-                <span>Vie</span>
-                <span>Sáb</span>
-            </div>
-            <div className="calendar-grid">
-                {renderCalendar()}
+const FileUploadConfirmationModal = ({ fileName, onConfirm, onCancel }: { fileName: string, onConfirm: () => void, onCancel: () => void }) => (
+    <div className="confirmation-modal">
+        <div className="confirmation-modal-content">
+            <h3>Confirmar Subida</h3>
+            <p>
+                ¿Estás seguro de que quieres subir el archivo <strong>{fileName}</strong>?
+            </p>
+            <div className="button-group">
+                <button type="button" className="secondary-button" onClick={onCancel}>Cancelar</button>
+                <button type="button" onClick={onConfirm}>Confirmar y Subir</button>
             </div>
         </div>
-    );
-};
+    </div>
+);
 
 
-const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, onAddPost }: { user: CurrentUser, folios: Folio[], onLogout: () => void, onEdit: () => void, followers: { [key: string]: string[] }, likes: { [key: string]: number }, posts: Post[], onAddPost: (text: string, image: string | null) => void }) => {
+// --- DASHBOARD VIEW COMPONENTS ---
+
+const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, onAddPost, onUpdateUser, users, onToggleFollow, onIncrementLike, messages, onSendMessage }: { user: CurrentUser, folios: Folio[], onLogout: () => void, onEdit: () => void, followers: { [key: string]: string[] }, likes: { [key: string]: number }, posts: Post[], onAddPost: (text: string, image: string | null) => void, onUpdateUser: (updatedData: Partial<User>, email: string) => void, users: { [key: string]: User }, onToggleFollow: (targetEmail: string) => void, onIncrementLike: (targetEmail: string) => void, messages: Message[], onSendMessage: (receiverEmail: string, text: string) => void }) => {
     const userFolios = folios.filter(f => f.registeredBy === user.fullName);
 
-    const isCreator = user.email === 'creator@example.com';
+    const isCreator = user.email === 'edgarlovera@heavenlydreams.com.mx';
     const userFollowersCount = isCreator ? 10000000 : (followers[user.email] || []).length;
     const userLikesCount = isCreator ? 10000000 : (likes[user.email] || 0);
 
     const [postText, setPostText] = useState('');
     const [postImage, setPostImage] = useState<string | null>(null);
     const postFileInputRef = useRef<HTMLInputElement>(null);
+    const coverFileInputRef = useRef<HTMLInputElement>(null);
+    
+    const [showFollowersModal, setShowFollowersModal] = useState(false);
+    const [showFoliosModal, setShowFoliosModal] = useState(false);
+    
+    const [pendingFile, setPendingFile] = useState<{file: File, action: () => void} | null>(null);
 
-    const userPosts = posts.filter(p => p.authorEmail === user.email);
+    const followerList = followers[user.email] || [];
+    
+    const [activeTab, setActiveTab] = useState('posts');
 
-     const foliosByDate = useMemo(() => {
-        const counts: { [key: string]: number } = {};
-        userFolios.forEach(folio => {
-            const parts = folio.registrationDate.split('/');
-            if (parts.length === 3) {
-                const [day, month, year] = parts;
-                const key = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-                counts[key] = (counts[key] || 0) + 1;
+    // --- State and logic from ChatView ---
+    const [selectedChat, setSelectedChat] = useState<string | null>(null);
+    const [messageText, setMessageText] = useState('');
+    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const otherUsers = Object.entries(users).filter(([email]) => email !== user.email);
+    const [isChatViewActive, setIsChatViewActive] = useState(false);
+
+    const userConversations = useMemo(() => {
+        const conversations: { [key: string]: { lastMessage: Message, unreadCount: number } } = {};
+        messages.forEach(msg => {
+            const otherUser = msg.senderEmail === user.email ? msg.receiverEmail : msg.senderEmail;
+            if (!conversations[otherUser] || msg.timestamp > conversations[otherUser].lastMessage.timestamp) {
+                conversations[otherUser] = { ...conversations[otherUser], lastMessage: msg };
+            }
+            if (msg.receiverEmail === user.email && !msg.read) {
+                conversations[otherUser] = { ...conversations[otherUser], unreadCount: (conversations[otherUser]?.unreadCount || 0) + 1 };
             }
         });
-        return counts;
-    }, [userFolios]);
+        return Object.entries(conversations).sort((a, b) => b[1].lastMessage.timestamp - a[1].lastMessage.timestamp).map(([email]) => email);
+    }, [messages, user.email]);
+    const chatListUsers = [...new Set([...userConversations, ...otherUsers.map(([email]) => email)])];
+    const selectedUserMessages = useMemo(() => {
+        if (!selectedChat) return [];
+        return messages.filter(msg => (msg.senderEmail === user.email && msg.receiverEmail === selectedChat) || (msg.senderEmail === selectedChat && msg.receiverEmail === user.email)).sort((a, b) => a.timestamp - b.timestamp);
+    }, [messages, selectedChat, user.email]);
+     useEffect(() => {
+        if (messagesEndRef.current) {
+            messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+        }
+    }, [selectedUserMessages]);
+    const handleSendMessage = (e: FormEvent) => {
+        e.preventDefault();
+        if (!messageText.trim() || !selectedChat) return;
+        onSendMessage(selectedChat, messageText);
+        setMessageText('');
+    };
+    // --- End logic from ChatView ---
+    
+    const unreadMessagesCount = messages.filter(m => m.receiverEmail === user.email && !m.read).length;
+
+    const userPosts = posts.filter(p => p.authorEmail === user.email);
 
     const handlePostSubmit = (e: FormEvent) => {
         e.preventDefault();
@@ -259,18 +290,257 @@ const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, 
     const handlePostImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setPostImage(reader.result as string);
+            const action = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setPostImage(reader.result as string);
+                };
+                reader.readAsDataURL(file);
             };
-            reader.readAsDataURL(file);
+            setPendingFile({ file, action });
+            e.target.value = '';
+        }
+    };
+    
+    const handleCoverImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            const file = e.target.files[0];
+            const action = () => {
+                 const reader = new FileReader();
+                reader.onloadend = () => {
+                    onUpdateUser({ coverPicture: reader.result as string }, user.email);
+                };
+                reader.readAsDataURL(file);
+            };
+            setPendingFile({ file, action });
+            e.target.value = '';
+        }
+    };
+    
+    const isPlaceholderEmail = user.email.endsWith('@hdreams.local');
+
+    const renderTabContent = () => {
+        switch (activeTab) {
+            case 'community':
+                return (
+                    <>
+                        <div className="community-section">
+                            <h3><i className="fas fa-users"></i> Social</h3>
+                            <p>Conecta con otros usuarios en la plataforma.</p>
+                            <div className="socials-grid">
+                                {otherUsers.map(([email, u]) => {
+                                    const isFollowing = (followers[user.email] || []).includes(email);
+                                    const userLikes = likes[email] || 0;
+                                    return (
+                                        <div key={email} className="user-social-card">
+                                            <img src={u.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt={u.fullName} className="user-social-pic" />
+                                            <h4>{u.fullName}</h4>
+                                             <div className="user-social-stats">
+                                                <div className="stat-item">
+                                                    <strong>{(followers[email] || []).length}</strong>
+                                                    <span>Seguidores</span>
+                                                </div>
+                                                <div className="stat-item">
+                                                    <strong>{userLikes}</strong>
+                                                    <span>Likes</span>
+                                                </div>
+                                            </div>
+                                            <div className="user-social-actions">
+                                                <button
+                                                    onClick={() => onToggleFollow(email)}
+                                                    className={`follow-button ${isFollowing ? 'following' : ''}`}
+                                                >
+                                                    {isFollowing ? 'Siguiendo' : 'Seguir'}
+                                                </button>
+                                                <button className="like-button" onClick={() => onIncrementLike(email)}>
+                                                    <i className="fas fa-heart"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                        <div className="community-section">
+                            <h3><i className="fas fa-comments"></i> Chat</h3>
+                             <div className={`profile-chat-wrapper ${isChatViewActive ? 'mobile-chat-active' : ''}`}>
+                                <div className="chat-container">
+                                    <aside className="chat-sidebar">
+                                        <ul className="chat-user-list">
+                                            {chatListUsers.map(email => {
+                                                const u = users[email];
+                                                if (!u) return null;
+                                                const unreadCount = messages.filter(m => m.senderEmail === email && m.receiverEmail === user.email && !m.read).length;
+                                                return (
+                                                    <li key={email} className={`chat-user-item ${selectedChat === email ? 'active' : ''}`}>
+                                                        <button onClick={() => { setSelectedChat(email); setIsChatViewActive(true); }}>
+                                                            <img src={u.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt={u.fullName} className="chat-user-pic" />
+                                                            <span>{u.fullName}</span>
+                                                             {unreadCount > 0 && <span className="unread-indicator"></span>}
+                                                        </button>
+                                                    </li>
+                                                )
+                                            })}
+                                        </ul>
+                                    </aside>
+                                    <main className="chat-main">
+                                        {selectedChat ? (
+                                            <>
+                                                <header className="chat-header">
+                                                    <button className="chat-back-btn" onClick={() => setIsChatViewActive(false)}>
+                                                        <i className="fas fa-arrow-left"></i>
+                                                    </button>
+                                                    Conversando con {users[selectedChat].fullName}
+                                                </header>
+                                                <div className="chat-messages">
+                                                    {selectedUserMessages.map(msg => (
+                                                        <div key={msg.id} className={`message-bubble ${msg.senderEmail === user.email ? 'sent' : 'received'}`}>
+                                                            {msg.text}
+                                                             <span className="message-timestamp">
+                                                                {new Date(msg.timestamp).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                    <div ref={messagesEndRef} />
+                                                </div>
+                                                <form className="chat-input-form" onSubmit={handleSendMessage}>
+                                                    <textarea 
+                                                        value={messageText}
+                                                        onChange={e => setMessageText(e.target.value)}
+                                                        placeholder="Escribe un mensaje..."
+                                                        rows={1}
+                                                    />
+                                                    <button type="submit"><i className="fas fa-paper-plane"></i></button>
+                                                </form>
+                                            </>
+                                        ) : (
+                                            <div className="no-chat-selected">
+                                                <i className="fas fa-comments"></i>
+                                                <h3>Selecciona un chat</h3>
+                                                <p>Elige a un usuario de la lista para comenzar a chatear.</p>
+                                            </div>
+                                        )}
+                                    </main>
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                );
+            case 'posts':
+            default:
+                return (
+                    <div className="profile-feed">
+                        {userPosts.length > 0 ? (
+                            userPosts.map(post => (
+                                <div key={post.id} className="post-card">
+                                    {post.image && <img src={post.image} alt="Imagen de la publicación" className="post-card-image" />}
+                                    <div className="post-card-content">
+                                        {post.text && <p className="post-card-text">{post.text}</p>}
+                                        <p className="post-card-date">{post.date}</p>
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                             <p className="no-results">No has compartido nada todavía.</p>
+                        )}
+                    </div>
+                );
         }
     };
 
     return (
         <div className="view-container profile-view">
+            {pendingFile && (
+                <FileUploadConfirmationModal
+                    fileName={pendingFile.file.name}
+                    onConfirm={() => {
+                        pendingFile.action();
+                        setPendingFile(null);
+                    }}
+                    onCancel={() => setPendingFile(null)}
+                />
+            )}
+            {showFollowersModal && (
+                <div className="stats-modal" onClick={() => setShowFollowersModal(false)}>
+                    <div className="stats-modal-content" onClick={e => e.stopPropagation()}>
+                        <div className="stats-modal-header">
+                            <h3>Seguidores</h3>
+                            <button className="stats-modal-close-btn" onClick={() => setShowFollowersModal(false)}>&times;</button>
+                        </div>
+                        <div className="stats-modal-body">
+                            {followerList.length > 0 ? (
+                                <ul className="stats-modal-list">
+                                    {followerList.map(email => {
+                                        const followerUser = Object.values(users).find(u => u.username.toLowerCase() === email.split('@')[0]);
+                                        const followerDetails = users[email];
+                                        if (!followerDetails) return null;
+                                        return (
+                                            <li key={email} className="stats-modal-list-item">
+                                                <img src={followerDetails.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt={followerDetails.fullName} />
+                                                <div className="stats-modal-list-item-info">
+                                                    <strong>{followerDetails.fullName}</strong>
+                                                    <span>@{followerDetails.username}</span>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            ) : (
+                                <p className="no-results">Aún no tienes seguidores.</p>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+            
+             {showFoliosModal && (
+                <div className="stats-modal" onClick={() => setShowFoliosModal(false)}>
+                    <div className="stats-modal-content" onClick={e => e.stopPropagation()}>
+                        <div className="stats-modal-header">
+                            <h3>Folios Registrados</h3>
+                            <button className="stats-modal-close-btn" onClick={() => setShowFoliosModal(false)}>&times;</button>
+                        </div>
+                        <div className="stats-modal-body">
+                            {userFolios.length > 0 ? (
+                                <ul className="stats-modal-list">
+                                    {userFolios.map(folio => (
+                                        <li key={folio.id} className="stats-modal-list-item">
+                                             <div className="stats-modal-list-item-info">
+                                                <strong>{folio.clientName}</strong>
+                                                <span>{folio.registrationDate} - {folio.siacFolioNumber}</span>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="no-results">No has registrado ningún folio.</p>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+
             <div className="profile-card">
-                <div className="profile-header"></div>
+                <div 
+                    className="profile-header"
+                    style={{
+                        backgroundImage: user.coverPicture
+                            ? `url(${user.coverPicture})`
+                            : 'linear-gradient(135deg, var(--primary-color), #f0ad4e)',
+                    }}
+                >
+                     <input
+                        type="file"
+                        ref={coverFileInputRef}
+                        onChange={handleCoverImageUpload}
+                        style={{ display: 'none' }}
+                        accept="image/*"
+                    />
+                    <button className="cover-upload-trigger" onClick={() => coverFileInputRef.current?.click()}>
+                        <i className="fas fa-camera"></i> Cambiar Portada
+                    </button>
+                </div>
                 <div className="profile-picture-container">
                     <img
                         src={user.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'}
@@ -292,14 +562,14 @@ const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, 
                 </div>
 
                 <div className="profile-stats">
-                    <div className="stat-item">
+                    <button className="stat-item clickable" onClick={() => setShowFoliosModal(true)}>
                         <strong>{userFolios.length}</strong>
                         <span>Folios Registrados</span>
-                    </div>
-                    <div className="stat-item">
+                    </button>
+                    <button className="stat-item clickable" onClick={() => setShowFollowersModal(true)}>
                         <strong>{userFollowersCount.toLocaleString('es-ES')}</strong>
                         <span>Seguidores</span>
-                    </div>
+                    </button>
                     <div className="stat-item">
                         <strong>{userLikesCount.toLocaleString('es-ES')}</strong>
                         <span>Likes</span>
@@ -310,9 +580,9 @@ const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, 
                     <div className="profile-info-card">
                         <h3><i className="fas fa-address-card"></i> Información de Contacto</h3>
                         <ul>
-                            <li><i className="fas fa-envelope"></i><span>{user.email}</span></li>
+                            <li><i className="fas fa-envelope"></i><span>{isPlaceholderEmail ? 'No especificado' : user.email}</span></li>
                             <li><i className="fas fa-phone"></i><span>{user.phone}</span></li>
-                            <li><i className="fas fa-calendar-alt"></i><span>{user.dob}</span></li>
+                            <li><i className="fas fa-calendar-alt"></i><span>{new Date(user.dob).toLocaleDateString('es-ES', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' })}</span></li>
                             <li><i className="fas fa-id-card"></i><span>{user.ineOrCurp || 'No especificado'}</span></li>
                         </ul>
                     </div>
@@ -332,8 +602,6 @@ const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, 
                     <button onClick={onLogout} className="logout-button">Cerrar sesión</button>
                 </div>
             </div>
-
-            <CalendarView foliosByDate={foliosByDate} />
 
             <div className="create-post-card">
                 <h3>Crear Publicación</h3>
@@ -364,21 +632,24 @@ const ProfileView = ({ user, folios, onLogout, onEdit, followers, likes, posts, 
                 </form>
             </div>
 
-            <div className="profile-feed">
-                <h3>Mis Publicaciones</h3>
-                {userPosts.length > 0 ? (
-                    userPosts.map(post => (
-                        <div key={post.id} className="post-card">
-                            {post.image && <img src={post.image} alt="Imagen de la publicación" className="post-card-image" />}
-                            <div className="post-card-content">
-                                {post.text && <p className="post-card-text">{post.text}</p>}
-                                <p className="post-card-date">{post.date}</p>
-                            </div>
-                        </div>
-                    ))
-                ) : (
-                     <p className="no-results">No has compartido nada todavía.</p>
-                )}
+            <div className="profile-content-tabs">
+                <button
+                    className={`profile-tab-btn ${activeTab === 'posts' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('posts')}
+                >
+                    <i className="fas fa-th-large"></i> Publicaciones
+                </button>
+                <button
+                    className={`profile-tab-btn ${activeTab === 'community' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('community')}
+                >
+                    <i className="fas fa-users"></i> Comunidad
+                    {unreadMessagesCount > 0 && <span className="notification-badge">{unreadMessagesCount}</span>}
+                </button>
+            </div>
+            
+            <div className="profile-tab-content">
+                {renderTabContent()}
             </div>
         </div>
     );
@@ -391,9 +662,12 @@ const EditProfileView = ({ user, onUpdateUser, onCancel, openCamera }: { user: C
     const [phone, setPhone] = useState(user.phone);
     const [nationality, setNationality] = useState(user.nationality);
     const [profilePicture, setProfilePicture] = useState<string | null>(user.profilePicture || null);
+    const [coverPicture, setCoverPicture] = useState<string | null>(user.coverPicture || null);
     const [ineOrCurp, setIneOrCurp] = useState(user.ineOrCurp || '');
     const [description, setDescription] = useState(user.description || '');
-    const fileInputRef = useRef<HTMLInputElement>(null);
+    const profileFileInputRef = useRef<HTMLInputElement>(null);
+    const coverFileInputRef = useRef<HTMLInputElement>(null);
+    const [pendingFile, setPendingFile] = useState<{file: File, action: () => void} | null>(null);
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
@@ -408,47 +682,103 @@ const EditProfileView = ({ user, onUpdateUser, onCancel, openCamera }: { user: C
             phone,
             nationality,
             profilePicture,
+            coverPicture,
             ineOrCurp,
             description,
         };
         onUpdateUser(updatedData, user.email);
     };
 
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setProfilePicture(reader.result as string);
+            const action = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setProfilePicture(reader.result as string);
+                };
+                reader.readAsDataURL(file);
             };
-            reader.readAsDataURL(file);
+            setPendingFile({ file, action });
+            e.target.value = '';
+        }
+    };
+    
+    const handleCoverImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            const file = e.target.files[0];
+             const action = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setCoverPicture(reader.result as string);
+                };
+                reader.readAsDataURL(file);
+            };
+            setPendingFile({ file, action });
+            e.target.value = '';
         }
     };
 
     return (
         <div className="view-container">
+             {pendingFile && (
+                <FileUploadConfirmationModal
+                    fileName={pendingFile.file.name}
+                    onConfirm={() => {
+                        pendingFile.action();
+                        setPendingFile(null);
+                    }}
+                    onCancel={() => setPendingFile(null)}
+                />
+            )}
             <h2><i className="fas fa-user-edit"></i> Editar Perfil</h2>
             <form onSubmit={handleSubmit}>
-                <div className="profile-picture-section">
-                    <div className="profile-picture-preview">
-                        <img src={profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt="Vista previa" />
+                 <div className="form-group">
+                    <label>Foto de Portada</label>
+                    <div className="cover-picture-preview" style={{ backgroundImage: coverPicture ? `url(${coverPicture})` : 'none' }}>
+                        {!coverPicture && <span>Sube una foto de portada</span>}
                     </div>
                     <input
                         type="file"
-                        ref={fileInputRef}
-                        onChange={handleImageUpload}
+                        ref={coverFileInputRef}
+                        onChange={handleCoverImageUpload}
                         style={{ display: 'none' }}
                         accept="image/*"
                     />
-                    <div className="button-group-stacked">
-                        <button type="button" className="secondary-button" onClick={() => fileInputRef.current?.click()}>
-                            <i className="fas fa-image"></i> Subir desde Galería
+                    <div className="button-group centered" style={{ marginTop: '0.5rem' }}>
+                         <button type="button" className="secondary-button" onClick={() => coverFileInputRef.current?.click()}>
+                            <i className="fas fa-image"></i> Subir de Galería
                         </button>
-                        <button type="button" className="secondary-button" onClick={() => openCamera(setProfilePicture)}>
+                        <button type="button" className="secondary-button" onClick={() => openCamera(setCoverPicture)}>
                             <i className="fas fa-camera"></i> Tomar Foto
                         </button>
                     </div>
                 </div>
+
+                <div className="form-group">
+                    <label>Foto de Perfil</label>
+                    <div className="profile-picture-section">
+                        <div className="profile-picture-preview">
+                            <img src={profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt="Vista previa" />
+                        </div>
+                        <input
+                            type="file"
+                            ref={profileFileInputRef}
+                            onChange={handleProfileImageUpload}
+                            style={{ display: 'none' }}
+                            accept="image/*"
+                        />
+                        <div className="button-group centered" style={{ marginTop: '0.5rem' }}>
+                            <button type="button" className="secondary-button" onClick={() => profileFileInputRef.current?.click()}>
+                                <i className="fas fa-image"></i> Subir de Galería
+                            </button>
+                            <button type="button" className="secondary-button" onClick={() => openCamera(setProfilePicture)}>
+                                <i className="fas fa-camera"></i> Tomar Foto
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div className="form-group">
                     <label>Nombre Completo</label>
                     <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
@@ -489,7 +819,7 @@ const EditProfileView = ({ user, onUpdateUser, onCancel, openCamera }: { user: C
 };
 
 
-const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[], onAddFolio: (folio: Folio) => void }) => {
+const FoliosView = ({ user, folios, onAddFolio, users, onUploadPayrollDocs }: { user: User, folios: Folio[], onAddFolio: (folio: Folio) => void, users: { [key: string]: User }, onUploadPayrollDocs: (key: string, docs: PayrollDocument) => void }) => {
     const [clientName, setClientName] = useState('');
     const [contactCell, setContactCell] = useState('');
     const [email, setEmail] = useState('');
@@ -497,16 +827,31 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
     const [isLoadingOcr, setIsLoadingOcr] = useState(false);
     const [ocrError, setOcrError] = useState('');
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const [siacFolioError, setSiacFolioError] = useState('');
+    const [pendingFile, setPendingFile] = useState<{file: File, action: () => void} | null>(null);
     
     // New state for dynamic form fields
     const [clientType, setClientType] = useState('residencial');
     const [serviceType, setServiceType] = useState('servicioNuevo');
     const [requestedService, setRequestedService] = useState('doblePlay');
     const [solicitedPackage, setSolicitedPackage] = useState('');
-
+    
     // State for document uploads
     const [idType, setIdType] = useState('ine'); // 'ine' or 'curp'
     const [documents, setDocuments] = useState<Folio['documents']>({});
+    
+    // State for payroll document upload (Admin only)
+    const [selectedUser, setSelectedUser] = useState('');
+    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+    const [selectedWeek, setSelectedWeek] = useState(1);
+    const [libroFile, setLibroFile] = useState<File | null>(null);
+    const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+    const docLibroInputRef = useRef<HTMLInputElement>(null);
+    const docComprobanteInputRef = useRef<HTMLInputElement>(null);
+
+    const years = Array.from({ length: 2050 - 2020 + 1 }, (_, i) => 2020 + i).reverse();
+    const weeks = Array.from({ length: 52 }, (_, i) => i + 1);
+
 
     const today = new Date();
     const formattedDate = today.toLocaleDateString('es-ES', {
@@ -528,6 +873,7 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
         setEmail('');
         setSiacFolioNumber('');
         setOcrError('');
+        setSiacFolioError('');
         setClientType('residencial');
         setServiceType('servicioNuevo');
         setRequestedService('doblePlay');
@@ -539,6 +885,18 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
+
+        if (siacFolioNumber.trim()) {
+            const existingFolio = folios.find(
+                f => f.siacFolioNumber && f.siacFolioNumber.trim().toLowerCase() === siacFolioNumber.trim().toLowerCase()
+            );
+            if (existingFolio) {
+                const errorMessage = `Este Folio SIAC ya fue registrado por ${existingFolio.registeredBy} el ${existingFolio.registrationDate}. No se puede registrar de nuevo.`;
+                setSiacFolioError(errorMessage);
+                return;
+            }
+        }
+
         const newFolio: Folio = {
             id: `F-${Date.now()}`,
             registrationDate: new Date().toLocaleDateString('es-ES'),
@@ -550,12 +908,39 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
             serviceType,
             requestedService: (serviceType === 'servicioNuevo' || serviceType === 'winback') ? requestedService : 'N/A',
             solicitedPackage,
+            status: 'Registrado',
             registeredBy: user.fullName,
             documents: documents,
         };
         onAddFolio(newFolio);
         alert('Folio registrado con éxito!');
         resetForm();
+    };
+    
+    const handlePayrollDocSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedUser) {
+            alert('Por favor, seleccione un usuario.');
+            return;
+        }
+        if (!libroFile && !comprobanteFile) {
+            alert('Por favor, suba al menos un documento.');
+            return;
+        }
+        const key = `${selectedUser}-${selectedYear}-${selectedWeek}`;
+        const docs: PayrollDocument = {};
+        if (libroFile) docs.libroDePago = libroFile;
+        if (comprobanteFile) docs.comprobante = comprobanteFile;
+
+        onUploadPayrollDocs(key, docs);
+
+        alert(`Documentos para ${users[selectedUser].fullName} (Semana ${selectedWeek}, ${selectedYear}) subidos con éxito.`);
+        // Reset form
+        setSelectedUser('');
+        setLibroFile(null);
+        setComprobanteFile(null);
+        if(docLibroInputRef.current) docLibroInputRef.current.value = '';
+        if(docComprobanteInputRef.current) docComprobanteInputRef.current.value = '';
     };
 
     const doblePlayPackages = [
@@ -635,6 +1020,7 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
         setContactCell('');
         setEmail('');
         setSiacFolioNumber('');
+        setSiacFolioError('');
 
         if (!process.env.API_KEY) {
             setOcrError("La clave API de Gemini no está configurada.");
@@ -701,13 +1087,17 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
     const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                const imageDataUrl = reader.result as string;
-                setDocuments(prev => ({...prev, folioSiac: imageDataUrl}));
-                scanImageForDetails(imageDataUrl);
+            const action = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const imageDataUrl = reader.result as string;
+                    setDocuments(prev => ({...prev, folioSiac: imageDataUrl}));
+                    scanImageForDetails(imageDataUrl);
+                };
+                reader.readAsDataURL(file);
             };
-            reader.readAsDataURL(file);
+            setPendingFile({ file, action });
+            e.target.value = '';
         }
     };
     
@@ -717,16 +1107,45 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
     ) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setDocuments(prev => ({ ...prev, [docType]: reader.result as string }));
+            const action = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setDocuments(prev => ({ ...prev, [docType]: reader.result as string }));
+                };
+                reader.readAsDataURL(file);
             };
-            reader.readAsDataURL(file);
+            setPendingFile({ file, action });
+            e.target.value = '';
+        }
+    };
+    
+    const handlePayrollFileUpload = (e: React.ChangeEvent<HTMLInputElement>, type: 'libro' | 'comprobante') => {
+        if (e.target.files && e.target.files[0]) {
+            const file = e.target.files[0];
+            const action = () => {
+                if (type === 'libro') {
+                    setLibroFile(file);
+                } else {
+                    setComprobanteFile(file);
+                }
+            };
+            setPendingFile({ file, action });
+            e.target.value = '';
         }
     };
 
     return (
         <div className="view-container">
+            {pendingFile && (
+                <FileUploadConfirmationModal
+                    fileName={pendingFile.file.name}
+                    onConfirm={() => {
+                        pendingFile.action();
+                        setPendingFile(null);
+                    }}
+                    onCancel={() => setPendingFile(null)}
+                />
+            )}
             <h2><i className="fas fa-file-alt"></i> Registro de Folios</h2>
             <div className="view-header-info">
                 <p><strong>Usuario:</strong> {user.fullName}</p>
@@ -734,7 +1153,7 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
             </div>
             <form onSubmit={handleSubmit}>
                 <div className="form-group">
-                    <label htmlFor="folio-siac-upload">1. Captura de Folio SIAC</label>
+                    <label htmlFor="folio-siac-upload">Captura de Folio SIAC</label>
                     <p className="form-hint">Suba una imagen del folio. El sistema intentará rellenar los datos del cliente automáticamente.</p>
                     <div className="image-upload-container">
                         <input
@@ -765,20 +1184,31 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
                 {ocrError && <p className="error">{ocrError}</p>}
                 
                 <div className="form-group">
-                    <label htmlFor="folio-client-name">2. Nombre del Cliente</label>
+                    <label htmlFor="folio-client-name">Nombre del Cliente</label>
                     <input id="folio-client-name" type="text" value={clientName} onChange={e => setClientName(e.target.value)} placeholder="Se autocompletará al escanear" required />
                 </div>
                  <div className="form-group">
-                    <label htmlFor="folio-contact-cell">3. Cel Contacto</label>
+                    <label htmlFor="folio-contact-cell">Cel Contacto</label>
                     <input id="folio-contact-cell" type="tel" value={contactCell} onChange={e => setContactCell(e.target.value)} placeholder="Se autocompletará al escanear" required/>
                 </div>
                  <div className="form-group">
-                    <label htmlFor="folio-email">4. Email</label>
+                    <label htmlFor="folio-email">Email</label>
                     <input id="folio-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Se autocompletará al escanear" required/>
                 </div>
                 <div className="form-group">
-                    <label htmlFor="folio-siac-number">5. Folio SIAC (escaneado)</label>
-                    <input id="folio-siac-number" type="text" value={siacFolioNumber} onChange={e => setSiacFolioNumber(e.target.value)} placeholder="Se autocompletará al escanear" />
+                    <label htmlFor="folio-siac-number">Folio SIAC (escaneado)</label>
+                    <input 
+                        id="folio-siac-number" 
+                        type="text" 
+                        value={siacFolioNumber} 
+                        onChange={e => {
+                            setSiacFolioNumber(e.target.value);
+                            setSiacFolioError('');
+                        }} 
+                        placeholder="Se autocompletará al escanear"
+                        className={siacFolioError ? 'input-error' : ''}
+                    />
+                    {siacFolioError && <p className="field-error">{siacFolioError}</p>}
                 </div>
 
                 <div className="form-group">
@@ -865,6 +1295,7 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
                     )}
                 </div>
 
+                <h3 style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem', marginTop: '1.5rem' }}>Documentación</h3>
                 <div className="form-group">
                     <label>Identificación</label>
                     <div className="radio-group">
@@ -1033,9 +1464,9 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
                             <tbody>
                                 {recentFolios.map(folio => (
                                     <tr key={folio.id}>
-                                        <td>{folio.registrationDate}</td>
-                                        <td>{folio.clientName}</td>
-                                        <td>{folio.siacFolioNumber}</td>
+                                        <td data-label="Fecha">{folio.registrationDate}</td>
+                                        <td data-label="Nombre Cliente">{folio.clientName}</td>
+                                        <td data-label="Folio SIAC">{folio.siacFolioNumber}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -1045,912 +1476,17 @@ const FoliosView = ({ user, folios, onAddFolio }: { user: User, folios: Folio[],
                     <p className="no-results">Aún no has registrado ningún folio.</p>
                 )}
             </div>
-        </div>
-    );
-};
-
-const BuscarFoliosView = ({ folios }: { folios: Folio[] }) => {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [clientTypeFilter, setClientTypeFilter] = useState('all');
-    const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
-
-    const filteredFolios = folios.filter(folio => {
-        const matchesSearchTerm = (
-            folio.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            folio.siacFolioNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            folio.registrationDate.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-        const matchesClientType = clientTypeFilter === 'all' || folio.clientType === clientTypeFilter;
-        const matchesServiceType = serviceTypeFilter === 'all' || folio.serviceType === serviceTypeFilter;
-
-        return matchesSearchTerm && matchesClientType && matchesServiceType;
-    });
-
-    const handleExport = () => {
-        if (filteredFolios.length === 0) {
-            alert("No hay folios para exportar.");
-            return;
-        }
-
-        const headers = ["ID Folio", "Fecha de Registro", "Nombre del Cliente", "Celular", "Email", "Folio SIAC", "Tipo de Cliente", "Tipo de Servicio", "Servicio Solicitado", "Paquete", "Registrado Por"];
-        
-        const csvRows = [
-            headers.join(','),
-            ...filteredFolios.map(folio => {
-                const values = [
-                    folio.id,
-                    folio.registrationDate,
-                    folio.clientName,
-                    folio.contactCell,
-                    folio.email,
-                    folio.siacFolioNumber,
-                    folio.clientType,
-                    folio.serviceType,
-                    folio.requestedService,
-                    folio.solicitedPackage,
-                    folio.registeredBy
-                ];
-                // Escape commas by enclosing in quotes
-                return values.map(v => `"${v}"`).join(',');
-            })
-        ];
-
-        const csvContent = csvRows.join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a");
-        if (link.download !== undefined) {
-            const url = URL.createObjectURL(blob);
-            link.setAttribute("href", url);
-            link.setAttribute("download", "folios_export.csv");
-            link.style.visibility = 'hidden';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
-    };
-
-    return (
-        <div className="view-container">
-            <h2><i className="fas fa-search"></i> Buscar Folios</h2>
-            <div className="search-export-container">
-                <div className="search-container">
-                     <i className="fas fa-search input-icon"></i>
-                    <input
-                        type="text"
-                        placeholder="Buscar por nombre, folio SIAC o fecha..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="search-input"
-                    />
-                </div>
-                 <div className="filter-controls">
-                    <select value={clientTypeFilter} onChange={e => setClientTypeFilter(e.target.value)}>
-                        <option value="all">Todo Tipo de Cliente</option>
-                        <option value="residencial">Residencial</option>
-                        <option value="negocio">Negocio</option>
-                    </select>
-                     <select value={serviceTypeFilter} onChange={e => setServiceTypeFilter(e.target.value)}>
-                        <option value="all">Todo Tipo de Servicio</option>
-                        <option value="servicioNuevo">Servicio Nuevo</option>
-                        <option value="portabilidad">Portabilidad</option>
-                        <option value="winback">Winback</option>
-                    </select>
-                </div>
-                <button onClick={handleExport} className="export-button">
-                    <i className="fas fa-file-excel"></i> Exportar a Excel
-                </button>
-            </div>
-            <div className="table-container">
-                <table className="folios-table">
-                    <thead>
-                        <tr>
-                            <th>Fecha</th>
-                            <th>Nombre Cliente</th>
-                            <th>Folio SIAC</th>
-                            <th>Paquete</th>
-                            <th>Registrado Por</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredFolios.length > 0 ? (
-                            filteredFolios.map(folio => (
-                                <tr key={folio.id}>
-                                    <td>{folio.registrationDate}</td>
-                                    <td>{folio.clientName}</td>
-                                    <td>{folio.siacFolioNumber}</td>
-                                    <td>{folio.solicitedPackage}</td>
-                                    <td>{folio.registeredBy}</td>
-                                </tr>
-                            ))
-                        ) : (
-                            <tr>
-                                <td colSpan={5} className="no-results">No se encontraron folios.</td>
-                            </tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    );
-};
-
-
-const AnnouncementsView = ({ user, users, announcements, onAddAnnouncement }: { user: User, users: { [key: string]: User }, announcements: Announcement[], onAddAnnouncement: (announcement: Announcement) => void }) => {
-    const [text, setText] = useState('');
-    const [image, setImage] = useState<string | null>(null);
-    const fileInputRef = useRef<HTMLInputElement>(null);
-
-    const handleSubmit = (e: FormEvent) => {
-        e.preventDefault();
-        if (!text.trim()) {
-            alert('El texto del anuncio no puede estar vacío.');
-            return;
-        }
-
-        // Find the author's profile picture
-        const authorEmail = Object.keys(users).find(key => users[key].fullName === user.fullName);
-        const authorPic = authorEmail ? users[authorEmail].profilePicture : null;
-
-        const newAnnouncement: Announcement = {
-            id: `A-${Date.now()}`,
-            author: user.fullName,
-            authorPic,
-            date: new Date().toLocaleString('es-ES', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-            text,
-            image,
-        };
-        onAddAnnouncement(newAnnouncement);
-        setText('');
-        setImage(null);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
-    };
-
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setImage(reader.result as string);
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    return (
-        <div className="view-container">
-            <h2><i className="fas fa-bullhorn"></i> Anuncios</h2>
-
+            
             {user.role === 'admin' && (
-                <form onSubmit={handleSubmit} className="announcement-form">
-                    <h3>Crear Nuevo Anuncio</h3>
-                    <div className="form-group">
-                        <label htmlFor="announcement-text">Mensaje</label>
-                        <textarea
-                            id="announcement-text"
-                            value={text}
-                            onChange={(e) => setText(e.target.value)}
-                            rows={4}
-                            placeholder="Escriba su anuncio aquí..."
-                            required
-                        ></textarea>
-                    </div>
-                    <div className="form-group">
-                        <label htmlFor="announcement-image">Imagen (Opcional)</label>
-                        <div className="image-upload-container">
-                            <input
-                                type="file"
-                                id="announcement-image"
-                                ref={fileInputRef}
-                                onChange={handleImageUpload}
-                                style={{ display: 'none' }}
-                                accept="image/*"
-                            />
-                            <button type="button" className="secondary-button" onClick={() => fileInputRef.current?.click()}>
-                                <i className="fas fa-upload"></i> {image ? 'Cambiar Imagen' : 'Subir Imagen'}
-                            </button>
-                            {image && (
-                                <div className="image-preview small-preview">
-                                    <img src={image} alt="Vista previa del anuncio" />
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    <button type="submit">Publicar Anuncio</button>
-                </form>
-            )}
-
-            <div className="announcements-feed">
-                {announcements.length > 0 ? (
-                    announcements.slice().reverse().map(ann => (
-                        <div key={ann.id} className="announcement-card">
-                            {ann.image && <img src={ann.image} alt="Imagen del anuncio" className="announcement-image" />}
-                            <div className="announcement-content">
-                                <div className="announcement-header">
-                                    <img src={ann.authorPic || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt={ann.author} className="announcement-author-pic" />
-                                    <div className="announcement-author-info">
-                                        <strong>{ann.author}</strong>
-                                        <span className="announcement-date">{ann.date}</span>
-                                    </div>
-                                </div>
-                                <div className="announcement-body">
-                                    <p>{ann.text}</p>
-                                </div>
-                            </div>
-                        </div>
-                    ))
-                ) : (
-                    <p className="no-results">No hay anuncios por el momento.</p>
-                )}
-            </div>
-        </div>
-    );
-};
-
-const PayrollView = ({ user, folios, payrollDocuments }: { user: CurrentUser, folios: Folio[], payrollDocuments: { [key: string]: PayrollDocument } }) => {
-    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-    const [selectedWeek, setSelectedWeek] = useState(1);
-    const [payrollData, setPayrollData] = useState<{ foliosCount: number; grossTotal: number; discounts: number; netTotal: number; } | null>(null);
-    const [availableDocs, setAvailableDocs] = useState<{ libro?: { url: string; name: string }, comprobante?: { url: string; name: string } }>({});
-    const [searchError, setSearchError] = useState('');
-
-    const years = Array.from({ length: 2050 - 2020 + 1 }, (_, i) => 2020 + i).reverse();
-    const weeks = Array.from({ length: 52 }, (_, i) => i + 1);
-
-    const getWeekNumber = (d: Date) => {
-        d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-        d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-        return weekNo;
-    };
-
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        setSearchError('');
-        setPayrollData(null);
-        setAvailableDocs({});
-
-        const userFolios = folios.filter(folio => folio.registeredBy === user.fullName);
-        
-        const weekFolios = userFolios.filter(folio => {
-            const [day, month, year] = folio.registrationDate.split('/').map(Number);
-            if (isNaN(day) || isNaN(month) || isNaN(year)) return false;
-            const folioDate = new Date(year, month - 1, day);
-            return folioDate.getFullYear() === selectedYear && getWeekNumber(folioDate) === selectedWeek;
-        });
-
-        // Check for available documents for this period
-        const docKey = `${user.email}-${selectedYear}-${selectedWeek}`;
-        const docs = payrollDocuments[docKey];
-        const newAvailableDocs: typeof availableDocs = {};
-        if (docs) {
-            if (docs.libroDePago) {
-                newAvailableDocs.libro = { url: URL.createObjectURL(docs.libroDePago), name: docs.libroDePago.name };
-            }
-            if (docs.comprobante) {
-                newAvailableDocs.comprobante = { url: URL.createObjectURL(docs.comprobante), name: docs.comprobante.name };
-            }
-            setAvailableDocs(newAvailableDocs);
-        }
-
-        if (weekFolios.length === 0 && !docs) {
-            setSearchError(`No se encontraron folios ni documentos para la semana ${selectedWeek} del año ${selectedYear}.`);
-            return;
-        }
-
-        const foliosCount = weekFolios.length;
-        // Calculation logic updated to be clearer
-        const commissionPerFolio = 50; // Example value
-        const grossTotal = foliosCount * commissionPerFolio;
-        const discounts = grossTotal * 0.1; // Example 10% deduction
-        const netTotal = grossTotal - discounts;
-
-        setPayrollData({ foliosCount, grossTotal, discounts, netTotal });
-    };
-
-    const showResults = payrollData || Object.keys(availableDocs).length > 0;
-
-    return (
-        <div className="view-container">
-            <h2><i className="fas fa-money-check-alt"></i> Nominas</h2>
-            <p>Seleccione un año y una semana para consultar su nómina.</p>
-
-            <form onSubmit={handleSearch} className="payroll-search-form">
-                <div className="form-group">
-                    <label htmlFor="year-select">Año</label>
-                    <select id="year-select" value={selectedYear} onChange={e => setSelectedYear(Number(e.target.value))}>
-                        {years.map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                </div>
-                 <div className="form-group">
-                    <label htmlFor="week-select">Semana</label>
-                    <select id="week-select" value={selectedWeek} onChange={e => setSelectedWeek(Number(e.target.value))}>
-                        {weeks.map(w => <option key={w} value={w}>{w}</option>)}
-                    </select>
-                </div>
-                <button type="submit">Buscar</button>
-            </form>
-
-            {searchError && !showResults && <p className="error">{searchError}</p>}
-            
-            {showResults && (
-                 <div className="payroll-results">
-                    <h3>Resultados para la Semana {selectedWeek}, {selectedYear}</h3>
-                    {payrollData && (
-                        <>
-                            <div className="result-item"><span>Número de folios posteados:</span><strong>{payrollData.foliosCount}</strong></div>
-                            <div className="result-item"><span>Total Bruto:</span><strong>${payrollData.grossTotal.toFixed(2)}</strong></div>
-                            <div className="result-item"><span>Descuentos:</span><strong>${payrollData.discounts.toFixed(2)}</strong></div>
-                            <div className="result-item total"><span>Total Neto:</span><strong>${payrollData.netTotal.toFixed(2)}</strong></div>
-                        </>
-                    )}
-                    <div className="payroll-downloads">
-                       <a href={availableDocs.libro?.url} download={availableDocs.libro?.name} style={{ display: 'contents' }}>
-                         <button disabled={!availableDocs.libro}>
-                            <i className="fas fa-book"></i> Descargar Libro de Pago
-                         </button>
-                       </a>
-                       <a href={availableDocs.comprobante?.url} download={availableDocs.comprobante?.name} style={{ display: 'contents' }}>
-                        <button disabled={!availableDocs.comprobante}>
-                             <i className="fas fa-receipt"></i> Descargar Comprobante
-                        </button>
-                       </a>
-                    </div>
-                </div>
-            )}
-
-            {!showResults && !searchError && (
-                 <div className="payroll-initial-state">
-                    <img src="https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/undraw_file_searching.svg" alt="Buscar Nómina" />
-                    <h3>Consulte su Nómina</h3>
-                    <p>Utilice los filtros de año y semana para encontrar sus documentos de nómina.</p>
-                </div>
-            )}
-        </div>
-    );
-};
-
-const SocialsView = ({ currentUser, users, followers, likes, onFollow, onLike }: {
-    currentUser: CurrentUser;
-    users: { [key: string]: User };
-    followers: { [key: string]: string[] };
-    likes: { [key: string]: number };
-    onFollow: (targetUserEmail: string) => void;
-    onLike: (targetUserEmail: string) => void;
-}) => {
-    return (
-        <div className="view-container">
-            <h2><i className="fas fa-users"></i> Sociales</h2>
-            <div className="socials-grid">
-                {Object.entries(users).map(([email, user]) => {
-                    if (user.status !== 'approved') return null; // Only show approved users
-                    const userFollowersCount = (followers[email] || []).length;
-                    const userLikesCount = likes[email] || 0;
-                    const isFollowing = (followers[email] || []).includes(currentUser.email);
-
-                    return (
-                        <div key={email} className="user-social-card">
-                            <img
-                                src={user.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'}
-                                alt="Foto de perfil"
-                                className="user-social-pic"
-                            />
-                            <h3>{user.fullName}</h3>
-                            <p className="username">@{user.username}</p>
-                            <div className="user-social-stats">
-                                <div className="stat-item">
-                                    <strong>{userFollowersCount}</strong>
-                                    <span>Seguidores</span>
-                                </div>
-                                <div className="stat-item">
-                                    <strong>{userLikesCount}</strong>
-                                    <span>Likes</span>
-                                </div>
-                            </div>
-                            <div className="user-social-actions">
-                                {currentUser.email !== email && (
-                                    <button
-                                        onClick={() => onFollow(email)}
-                                        className={`follow-button ${isFollowing ? 'following' : ''}`}
-                                    >
-                                        {isFollowing ? 'Siguiendo' : 'Seguir'}
-                                    </button>
-                                )}
-                                <button className="like-button" onClick={() => onLike(email)}>
-                                    <i className="fas fa-heart"></i>
-                                </button>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
-    );
-};
-
-const ChatView = ({ currentUser, users, messages, onSendMessage, onMarkMessagesAsRead }: {
-    currentUser: CurrentUser;
-    users: { [key: string]: User };
-    messages: Message[];
-    onSendMessage: (receiverEmail: string, text: string) => void;
-    onMarkMessagesAsRead: (senderEmail: string) => void;
-}) => {
-    const [selectedChatEmail, setSelectedChatEmail] = useState<string | null>(null);
-    const [messageText, setMessageText] = useState('');
-    const messagesEndRef = useRef<HTMLDivElement>(null);
-
-    const chatUsers = Object.entries(users).filter(
-        ([email, user]) => user.status === 'approved' && email !== currentUser.email
-    );
-
-    const unreadMessagesBySender = useMemo(() => {
-        const counts: { [key: string]: number } = {};
-        messages.forEach(msg => {
-            if (msg.receiverEmail === currentUser.email && !msg.read) {
-                counts[msg.senderEmail] = (counts[msg.senderEmail] || 0) + 1;
-            }
-        });
-        return counts;
-    }, [messages, currentUser.email]);
-
-    const conversationMessages = useMemo(() => {
-        if (!selectedChatEmail) return [];
-        return messages.filter(
-            msg => (msg.senderEmail === currentUser.email && msg.receiverEmail === selectedChatEmail) ||
-                   (msg.senderEmail === selectedChatEmail && msg.receiverEmail === currentUser.email)
-        ).sort((a, b) => a.timestamp - b.timestamp);
-    }, [messages, selectedChatEmail, currentUser.email]);
-
-    useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [conversationMessages]);
-
-    useEffect(() => {
-        if (selectedChatEmail) {
-            onMarkMessagesAsRead(selectedChatEmail);
-        }
-    }, [selectedChatEmail]);
-
-    const handleSelectChat = (email: string) => {
-        setSelectedChatEmail(email);
-    };
-
-    const handleMessageSubmit = (e: FormEvent | React.KeyboardEvent<HTMLTextAreaElement>) => {
-        e.preventDefault();
-        if (selectedChatEmail && messageText.trim()) {
-            onSendMessage(selectedChatEmail, messageText);
-            setMessageText('');
-        }
-    };
-
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            handleMessageSubmit(e);
-        }
-    };
-
-    return (
-        <div className="view-container chat-view-container">
-            <h2><i className="fas fa-comments"></i> Chat</h2>
-            <div className="chat-container">
-                <aside className="chat-sidebar">
-                    <ul className="chat-user-list">
-                        {chatUsers.map(([email, user]) => (
-                            <li key={email} className={`chat-user-item ${selectedChatEmail === email ? 'active' : ''}`}>
-                                <button onClick={() => handleSelectChat(email)}>
-                                    <img 
-                                        src={user.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} 
-                                        alt={user.fullName}
-                                        className="chat-user-pic"
-                                    />
-                                    <span>{user.fullName}</span>
-                                    {unreadMessagesBySender[email] > 0 && <span className="unread-indicator"></span>}
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                </aside>
-                <main className="chat-main">
-                    {selectedChatEmail ? (
-                        <>
-                            <div className="chat-header">
-                                {users[selectedChatEmail]?.fullName || 'Usuario no encontrado'}
-                            </div>
-                            <div className="chat-messages">
-                                {conversationMessages.length > 0 ? (
-                                    conversationMessages.map(msg => (
-                                        <div key={msg.id} className={`message-bubble ${msg.senderEmail === currentUser.email ? 'sent' : 'received'}`}>
-                                            {msg.text}
-                                            <span className="message-timestamp">
-                                                {new Date(msg.timestamp).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
-                                            </span>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <div className="no-chat-selected">
-                                        <i className="fas fa-comments"></i>
-                                        <p>No hay mensajes todavía. ¡Envía el primer mensaje!</p>
-                                    </div>
-                                )}
-                                <div ref={messagesEndRef} />
-                            </div>
-                            <form className="chat-input-form" onSubmit={handleMessageSubmit}>
-                                <textarea
-                                    value={messageText}
-                                    onChange={e => setMessageText(e.target.value)}
-                                    onKeyDown={handleKeyDown}
-                                    placeholder="Escribe un mensaje..."
-                                ></textarea>
-                                <button type="submit"><i className="fas fa-paper-plane"></i></button>
-                            </form>
-                        </>
-                    ) : (
-                        <div className="no-chat-selected">
-                            <i className="fas fa-envelope-open-text"></i>
-                            <p>Selecciona un usuario para comenzar a chatear.</p>
-                        </div>
-                    )}
-                </main>
-            </div>
-        </div>
-    );
-};
-
-
-const ControlPanelView = ({ 
-    users, 
-    folios, 
-    onApproveUser, 
-    onDeleteUser, 
-    onUploadPayrollDocs,
-    onUpdateFolios
-}: { 
-    users: { [key: string]: User }, 
-    folios: Folio[],
-    onApproveUser: (email: string) => void, 
-    onDeleteUser: (email: string) => void, 
-    onUploadPayrollDocs: (key: string, docs: PayrollDocument) => void,
-    onUpdateFolios: (folios: Folio[]) => void
-}) => {
-    const [filter, setFilter] = useState<'all' | 'pending' | 'approved'>('all');
-    
-    // State for payroll document upload
-    const [selectedUser, setSelectedUser] = useState('');
-    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-    const [selectedWeek, setSelectedWeek] = useState(1);
-    const [libroFile, setLibroFile] = useState<File | null>(null);
-    const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
-    const docLibroInputRef = useRef<HTMLInputElement>(null);
-    const docComprobanteInputRef = useRef<HTMLInputElement>(null);
-
-    // State for folio data management
-    const [csvFile, setCsvFile] = useState<File | null>(null);
-    const [uploadStatus, setUploadStatus] = useState({ error: '', success: '' });
-    const csvFileInputRef = useRef<HTMLInputElement>(null);
-
-
-    const years = Array.from({ length: 2050 - 2020 + 1 }, (_, i) => 2020 + i).reverse();
-    const weeks = Array.from({ length: 52 }, (_, i) => i + 1);
-
-// FIX: Add explicit types to the callback parameters to ensure 'user' is correctly typed. This resolves an error where properties on 'user' were inaccessible because it was inferred as 'unknown'.
-const filteredUsers = Object.entries(users).filter(([email, user]: [string, User]) => {
-        if (filter === 'all') return true;
-        return user.status === filter;
-    });
-
-    const handlePayrollDocSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!selectedUser) {
-            alert('Por favor, seleccione un usuario.');
-            return;
-        }
-        if (!libroFile && !comprobanteFile) {
-            alert('Por favor, suba al menos un documento.');
-            return;
-        }
-        const key = `${selectedUser}-${selectedYear}-${selectedWeek}`;
-        const docs: PayrollDocument = {};
-        if (libroFile) docs.libroDePago = libroFile;
-        if (comprobanteFile) docs.comprobante = comprobanteFile;
-
-        onUploadPayrollDocs(key, docs);
-
-        alert(`Documentos para ${users[selectedUser].fullName} (Semana ${selectedWeek}, ${selectedYear}) subidos con éxito.`);
-        // Reset form
-        setSelectedUser('');
-        setLibroFile(null);
-        setComprobanteFile(null);
-        if(docLibroInputRef.current) docLibroInputRef.current.value = '';
-        if(docComprobanteInputRef.current) docComprobanteInputRef.current.value = '';
-    };
-
-    const handleExportAllFolios = () => {
-        if (folios.length === 0) {
-            alert("No hay folios para exportar.");
-            return;
-        }
-
-        const headers = ["id", "registrationDate", "clientName", "contactCell", "email", "siacFolioNumber", "clientType", "serviceType", "requestedService", "solicitedPackage", "registeredBy"];
-        
-        const csvRows = [
-            headers.join(','),
-            ...folios.map(folio => {
-                const values = [
-                    folio.id, folio.registrationDate, folio.clientName, folio.contactCell, folio.email,
-                    folio.siacFolioNumber, folio.clientType, folio.serviceType, folio.requestedService,
-                    folio.solicitedPackage, folio.registeredBy
-                ];
-                return values.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','); // Escape quotes
-            })
-        ];
-
-        const csvContent = csvRows.join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a");
-        const url = URL.createObjectURL(blob);
-        link.setAttribute("href", url);
-        link.setAttribute("download", "todos_los_folios.csv");
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
-
-    const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setUploadStatus({ error: '', success: '' });
-        if (e.target.files && e.target.files[0]) {
-            if (e.target.files[0].type !== 'text/csv') {
-                setUploadStatus({ error: 'Por favor, seleccione un archivo .csv', success: '' });
-                return;
-            }
-            setCsvFile(e.target.files[0]);
-        }
-    };
-
-    const handleUpdateFoliosFromFile = () => {
-        if (!csvFile) {
-            setUploadStatus({ error: 'Por favor, seleccione un archivo para subir.', success: '' });
-            return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            try {
-                const csvText = event.target?.result as string;
-                const lines = csvText.split(/\r\n|\n/);
-                if (lines.length < 2) {
-                    throw new Error("El archivo CSV está vacío o no tiene cabeceras.");
-                }
-                const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-                
-                if (!headers.includes('id')) {
-                    throw new Error("El archivo CSV debe contener una columna 'id' para actualizar los folios.");
-                }
-
-                const updatedFoliosMap = new Map<string, Partial<Folio>>();
-                for (let i = 1; i < lines.length; i++) {
-                    if (!lines[i]) continue;
-                    const data = lines[i].split(',');
-                    const folioUpdate: any = {};
-                    headers.forEach((header, index) => {
-                        folioUpdate[header] = data[index]?.trim().replace(/"/g, '') || '';
-                    });
-                    if (folioUpdate.id) {
-                        updatedFoliosMap.set(folioUpdate.id, folioUpdate);
-                    }
-                }
-
-                const newFoliosState = folios.map(currentFolio => {
-                    if (updatedFoliosMap.has(currentFolio.id)) {
-                        return { ...currentFolio, ...updatedFoliosMap.get(currentFolio.id) };
-                    }
-                    return currentFolio;
-                });
-
-                onUpdateFolios(newFoliosState);
-                setUploadStatus({ success: `Folios actualizados con éxito. ${updatedFoliosMap.size} registros procesados.`, error: '' });
-                setCsvFile(null);
-                if(csvFileInputRef.current) csvFileInputRef.current.value = '';
-
-            } catch (e: any) {
-                 setUploadStatus({ error: `Error al procesar el archivo: ${e.message}`, success: '' });
-            }
-        };
-        reader.onerror = () => {
-             setUploadStatus({ error: 'No se pudo leer el archivo.', success: '' });
-        };
-        reader.readAsText(csvFile);
-    };
-    
-    const handleDownloadFolioDocs = (folio: Folio) => {
-        if (!folio.documents || Object.values(folio.documents).every(doc => !doc)) {
-            alert('Este folio no tiene documentos adjuntos.');
-            return;
-        }
-
-        let htmlContent = `
-            <!DOCTYPE html>
-            <html lang="es">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>Documentos del Folio ${folio.id}</title>
-                <style>
-                    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 2em; line-height: 1.6; background-color: #f4f4f4; color: #333; }
-                    .container { max-width: 800px; margin: auto; background: #fff; padding: 2em; box-shadow: 0 0 10px rgba(0,0,0,0.1); border-radius: 8px; }
-                    img { max-width: 100%; height: auto; border: 1px solid #ddd; margin-bottom: 2em; border-radius: 4px; }
-                    h1 { color: #d9534f; }
-                    h2 { border-bottom: 2px solid #d9534f; padding-bottom: 0.5em; margin-top: 2em; color: #333; }
-                    p { margin-bottom: 0.5em; }
-                </style>
-            </head>
-            <body>
-                <div class="container">
-                    <h1>Documentos para Folio: ${folio.id}</h1>
-                    <p><strong>Cliente:</strong> ${folio.clientName}</p>
-                    <p><strong>Folio SIAC:</strong> ${folio.siacFolioNumber}</p>
-        `;
-
-        const docLabels: { [key in keyof Folio['documents']]: string } = {
-            folioSiac: 'Folio SIAC',
-            idFront: 'INE (Frente)',
-            idBack: 'INE (Atrás)',
-            curp: 'CURP',
-            proofOfAddress: 'Comprobante de Domicilio',
-            portabilityAnnex1: 'Anexo de Portabilidad 1',
-            portabilityAnnex2: 'Anexo de Portabilidad 2',
-        };
-
-        for (const key in docLabels) {
-            const docKey = key as keyof Folio['documents'];
-            const imageData = folio.documents[docKey];
-            if (imageData) {
-                const label = docLabels[docKey];
-                htmlContent += `<h2>${label}</h2><img src="${imageData}" alt="${label}">`;
-            }
-        }
-
-        htmlContent += '</div></body></html>';
-
-        const blob = new Blob([htmlContent], { type: 'text/html' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `documentos_folio_${folio.id}.html`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
-
-    return (
-        <div className="view-container control-panel-view">
-            <h2><i className="fas fa-cogs"></i> Panel de Control (Admin)</h2>
-
-            <div className="cp-section">
-                <h3>Gestión de Usuarios</h3>
-                <div className="user-filters">
-                    <button onClick={() => setFilter('all')} className={filter === 'all' ? 'active' : ''}>Todos</button>
-                    <button onClick={() => setFilter('pending')} className={filter === 'pending' ? 'active' : ''}>Pendientes</button>
-                    <button onClick={() => setFilter('approved')} className={filter === 'approved' ? 'active' : ''}>Aprobados</button>
-                </div>
-                <div className="table-container">
-                    <table className="user-management-table">
-                        <thead>
-                            <tr>
-                                <th>Nombre Completo</th>
-                                <th>Email</th>
-                                <th>Rol</th>
-                                <th>Estado</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredUsers.length > 0 ? (
-                                filteredUsers.map(([email, user]) => (
-                                    <tr key={email}>
-                                        <td>{user.fullName}</td>
-                                        <td>{email}</td>
-                                        <td>{user.role}</td>
-                                        <td><span className={`status-badge ${user.status}`}>{user.status === 'approved' ? 'Aprobado' : 'Pendiente'}</span></td>
-                                        <td className="actions-cell">
-                                            {user.status === 'pending' && (
-                                                <button className="action-btn approve" onClick={() => onApproveUser(email)}>Aprobar</button>
-                                            )}
-                                            {/* Prevent the main admin from being deleted */}
-                                            {user.username !== 'EdgarLovera' && (
-                                                <button className="action-btn delete" onClick={() => onDeleteUser(email)}>Eliminar</button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))
-                            ) : (
-                                <tr>
-                                    <td colSpan={5} className="no-results">No se encontraron usuarios con ese filtro.</td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            
-             <div className="cp-section">
-                <h3>Gestión de Datos de Folios</h3>
-                <p>Exporte todos los datos o suba un archivo CSV con una columna 'id' para actualizar registros existentes.</p>
-                <div className="cp-actions-row">
-                    <button onClick={handleExportAllFolios} className="export-button">
-                        <i className="fas fa-file-excel"></i> Exportar Todos los Folios
-                    </button>
-                    <div className="file-upload-wrapper">
-                         <input
-                            type="file"
-                            id="csv-upload"
-                            ref={csvFileInputRef}
-                            onChange={handleCsvFileChange}
-                            accept=".csv"
-                            style={{ display: 'none' }}
-                        />
-                        <button type="button" className="secondary-button" onClick={() => csvFileInputRef.current?.click()}>
-                            <i className="fas fa-folder-open"></i> {csvFile ? csvFile.name : 'Seleccionar archivo CSV'}
-                        </button>
-                        <button onClick={handleUpdateFoliosFromFile} disabled={!csvFile}>
-                             <i className="fas fa-upload"></i> Actualizar Folios
-                        </button>
-                    </div>
-                </div>
-                {uploadStatus.error && <p className="error">{uploadStatus.error}</p>}
-                {uploadStatus.success && <p className="success">{uploadStatus.success}</p>}
-            </div>
-            
-            <div className="cp-section">
-                <h3>Administración de Folios</h3>
-                <p>Descargue los documentos adjuntos para cada folio como un archivo HTML.</p>
-                <div className="table-container">
-                    <table className="user-management-table">
-                        <thead>
-                            <tr>
-                                <th>Fecha</th>
-                                <th>Nombre Cliente</th>
-                                <th>Folio SIAC</th>
-                                <th>Registrado Por</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {folios.length > 0 ? (
-                                folios.map((folio) => (
-                                    <tr key={folio.id}>
-                                        <td>{folio.registrationDate}</td>
-                                        <td>{folio.clientName}</td>
-                                        <td>{folio.siacFolioNumber}</td>
-                                        <td>{folio.registeredBy}</td>
-                                        <td className="actions-cell">
-                                            <button className="action-btn download" onClick={() => handleDownloadFolioDocs(folio)} disabled={!folio.documents || Object.values(folio.documents).every(doc => !doc)}>
-                                                <i className="fas fa-download"></i> Descargar
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))
-                            ) : (
-                                <tr>
-                                    <td colSpan={5} className="no-results">No hay folios registrados.</td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-             <div className="cp-section">
-                 <h3>Gestión de Documentos de Nómina</h3>
+            <div className="cp-section" style={{ marginTop: '2.5rem', background: '#fff' }}>
+                 <h3>Administración de Nóminas</h3>
+                 <p>Suba el 'Libro de Pago' y/o el 'Comprobante de Transferencia' para un usuario, año y semana específicos.</p>
                  <form onSubmit={handlePayrollDocSubmit} className="payroll-doc-form">
                      <div className="form-group">
                          <label htmlFor="doc-user-select">Usuario</label>
                          <select id="doc-user-select" value={selectedUser} onChange={e => setSelectedUser(e.target.value)} required>
                              <option value="">Seleccione un usuario...</option>
-{/* FIX: Add explicit types to the callback parameters to ensure 'user' is correctly typed. This resolves an error where properties on 'user' were inaccessible because it was inferred as 'unknown'. */}
-{Object.entries(users).map(([email, user]: [string, User]) => (
+                             {Object.entries(users).map(([email, user]: [string, User]) => (
                                 user.role === 'user' && <option key={email} value={email}>{user.fullName}</option>
                              ))}
                          </select>
@@ -1972,236 +1508,2026 @@ const filteredUsers = Object.entries(users).filter(([email, user]: [string, User
                       <div className="form-group-row">
                          <div className="form-group">
                             <label htmlFor="doc-libro-upload">Libro de Pago</label>
-                            <input type="file" id="doc-libro-upload" ref={docLibroInputRef} onChange={e => setLibroFile(e.target.files ? e.target.files[0] : null)} />
+                            <div className="file-input-wrapper">
+                                <input type="file" id="doc-libro-upload" ref={docLibroInputRef} onChange={e => handlePayrollFileUpload(e, 'libro')} style={{display: 'none'}} />
+                                <button type="button" className="secondary-button" onClick={() => docLibroInputRef.current?.click()}>Seleccionar Archivo</button>
+                                {libroFile && <span className="file-name-display">{libroFile.name}</span>}
+                            </div>
                          </div>
                          <div className="form-group">
                              <label htmlFor="doc-comprobante-upload">Comprobante de Transferencia</label>
-                            <input type="file" id="doc-comprobante-upload" ref={docComprobanteInputRef} onChange={e => setComprobanteFile(e.target.files ? e.target.files[0] : null)} />
+                             <div className="file-input-wrapper">
+                                <input type="file" id="doc-comprobante-upload" ref={docComprobanteInputRef} onChange={e => handlePayrollFileUpload(e, 'comprobante')} style={{display: 'none'}} />
+                                <button type="button" className="secondary-button" onClick={() => docComprobanteInputRef.current?.click()}>Seleccionar Archivo</button>
+                                {comprobanteFile && <span className="file-name-display">{comprobanteFile.name}</span>}
+                            </div>
                          </div>
                      </div>
                      <button type="submit">Subir Documentos</button>
                  </form>
              </div>
+            )}
         </div>
     );
 };
 
-// --- CONFIRMATION MODAL COMPONENT ---
-const ConfirmationModal = ({ message, onConfirm, onCancel }: { message: string, onConfirm: () => void, onCancel: () => void }) => (
-    <div className="confirmation-modal">
-        <div className="confirmation-modal-content">
-            <h3>Confirmación Requerida</h3>
-            <p>{message}</p>
-            <div className="button-group">
-                <button onClick={onCancel} className="secondary-button">Cancelar</button>
-                <button onClick={onConfirm} className="delete">Eliminar</button>
+const FolioStatusUpdateModal = ({ folio, onUpdate, onClose }: { folio: Folio, onUpdate: (newStatus: string) => void, onClose: () => void }) => {
+    const [status, setStatus] = useState(folio.status || '');
+
+    const handleSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        onUpdate(status);
+    };
+
+    return (
+        <div className="confirmation-modal">
+            <div className="confirmation-modal-content">
+                <h3>Actualizar Estado del Folio</h3>
+                <p><strong>Cliente:</strong> {folio.clientName}</p>
+                <p><strong>Folio SIAC:</strong> {folio.siacFolioNumber}</p>
+                <form onSubmit={handleSubmit}>
+                    <div className="form-group">
+                        <label htmlFor="folio-status-input">Nuevo Estado</label>
+                        <input
+                            id="folio-status-input"
+                            type="text"
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value)}
+                            placeholder="Ej: Instalado, Cancelado"
+                            required
+                        />
+                    </div>
+                    <div className="button-group">
+                        <button type="button" className="secondary-button" onClick={onClose}>Cancelar</button>
+                        <button type="submit">Guardar</button>
+                    </div>
+                </form>
             </div>
         </div>
-    </div>
-);
+    );
+};
 
-// --- MAIN APP COMPONENT ---
+const BuscarFoliosView = ({ folios, user, onUpdateFolioStatus }: { folios: Folio[], user: CurrentUser, onUpdateFolioStatus: (folioId: string, newStatus: string) => void }) => {
+    // State for the filter input fields, updated on every change
+    const [searchTerm, setSearchTerm] = useState('');
+    const [clientTypeFilter, setClientTypeFilter] = useState('all');
+    const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
 
-const App = () => {
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
-    const [isRegistering, setIsRegistering] = useState(false);
-    const [error, setError] = useState('');
-    const [registrationSuccess, setRegistrationSuccess] = useState('');
-    const [currentView, setCurrentView] = useState('profile');
+    // State for the filters that are actually applied to the table.
+    // This state is only updated when the user clicks the "Buscar" button.
+    const [appliedFilters, setAppliedFilters] = useState({ 
+        searchTerm: '', 
+        clientType: 'all', 
+        serviceType: 'all', 
+        start: '', 
+        end: '' 
+    });
 
-    // App-wide state
-    const [users, setUsers] = useState<{ [key: string]: User }>(storedUsers);
-    const [folios, setFolios] = useState<Folio[]>([]);
-    const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-    const [newAnnouncement, setNewAnnouncement] = useState(false);
-    const [payrollDocuments, setPayrollDocuments] = useState<{ [key: string]: PayrollDocument }>({});
-    const [pendingUsersCount, setPendingUsersCount] = useState(0);
-    const [confirmationModal, setConfirmationModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
-    const [posts, setPosts] = useState<Post[]>([]);
-    const [messages, setMessages] = useState<Message[]>([]);
+    // Other UI-related state
+    const [folioToUpdate, setFolioToUpdate] = useState<Folio | null>(null);
+    const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+
+    // Handler for the search button click
+    const handleSearch = () => {
+        setAppliedFilters({
+            searchTerm: searchTerm,
+            clientType: clientTypeFilter,
+            serviceType: serviceTypeFilter,
+            start: startDate,
+            end: endDate
+        });
+    };
+
+    // The filtering logic runs only when `folios` or `appliedFilters` change.
+    const filteredFolios = useMemo(() => {
+        return folios.filter(folio => {
+            const lowerSearchTerm = appliedFilters.searchTerm.toLowerCase();
+            const matchesSearchTerm = (
+                folio.clientName.toLowerCase().includes(lowerSearchTerm) ||
+                folio.siacFolioNumber.toLowerCase().includes(lowerSearchTerm) ||
+                folio.registrationDate.toLowerCase().includes(lowerSearchTerm) ||
+                (folio.solicitedPackage && folio.solicitedPackage.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.serviceType && folio.serviceType.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.clientType && folio.clientType.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.status && folio.status.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.ordenDeServicio && folio.ordenDeServicio.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.numDeCliente && folio.numDeCliente.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.zona && folio.zona.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.estatusPisa && folio.estatusPisa.toLowerCase().includes(lowerSearchTerm)) ||
+                (folio.pagado && folio.pagado.toLowerCase().includes(lowerSearchTerm))
+            );
+            const matchesClientType = appliedFilters.clientType === 'all' || folio.clientType === appliedFilters.clientType;
+            const matchesServiceType = appliedFilters.serviceType === 'all' || folio.serviceType === appliedFilters.serviceType;
     
-    // Social state
-    const [followers, setFollowers] = useState<{ [key: string]: string[] }>({});
-    const [likes, setLikes] = useState<{ [key: string]: number }>({});
+            let matchesDate = true;
+            if (appliedFilters.start || appliedFilters.end) {
+                const dateParts = folio.registrationDate.split('/');
+                if (dateParts.length === 3) {
+                    const folioDate = new Date(Date.UTC(Number(dateParts[2]), Number(dateParts[1]) - 1, Number(dateParts[0])));
+    
+                    if (appliedFilters.start) {
+                        const startParts = appliedFilters.start.split('-');
+                        const startDateUTC = new Date(Date.UTC(Number(startParts[0]), Number(startParts[1]) - 1, Number(startParts[2])));
+                        if (folioDate < startDateUTC) matchesDate = false;
+                    }
+                    if (appliedFilters.end) {
+                        const endParts = appliedFilters.end.split('-');
+                        const endDateUTC = new Date(Date.UTC(Number(endParts[0]), Number(endParts[1]) - 1, Number(endParts[2])));
+                        if (folioDate > endDateUTC) matchesDate = false;
+                    }
+                } else {
+                    matchesDate = false;
+                }
+            }
+    
+            return matchesSearchTerm && matchesClientType && matchesServiceType && matchesDate;
+        });
+    }, [folios, appliedFilters]);
 
+    const handleUpdate = (newStatus: string) => {
+        if (folioToUpdate) {
+            onUpdateFolioStatus(folioToUpdate.id, newStatus);
+            setFolioToUpdate(null);
+        }
+    };
+
+    const handleExport = () => {
+        if (filteredFolios.length === 0) {
+            alert("No hay folios para exportar.");
+            return;
+        }
+
+        const headers = ["Estatus", "Fecha", "Folio Siac", "Paquete Solicitado", "Tipo De Servicio", "Tipo De Cliente", "Fecha De Posteo", "Estatus Pisa", "Número de cliente", "Orden de Servicio", "Zona", "Pagado"];
+        
+        const csvRows = [
+            headers.join(','),
+            ...filteredFolios.map(folio => {
+                const values = [
+                    folio.status,
+                    folio.registrationDate,
+                    folio.siacFolioNumber,
+                    folio.solicitedPackage,
+                    folio.serviceType,
+                    folio.clientType,
+                    folio.fechaDePosteo,
+                    folio.estatusPisa,
+                    folio.numDeCliente,
+                    folio.ordenDeServicio,
+                    folio.zona,
+                    folio.pagado,
+                ];
+                return values.map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(',');
+            })
+        ];
+
+        const csvContent = csvRows.join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        if (link.download !== undefined) {
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "folios_exportados.csv");
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    };
+    
+    return (
+        <div className="view-container">
+            {folioToUpdate && <FolioStatusUpdateModal folio={folioToUpdate} onUpdate={handleUpdate} onClose={() => setFolioToUpdate(null)} />}
+            <h2><i className="fas fa-search"></i> Buscar Folios</h2>
+            <div className="search-export-container">
+                 <div className="search-container">
+                    <i className="fas fa-search input-icon"></i>
+                    <input
+                        type="text"
+                        placeholder="Buscar por folio, paquete, servicio, etc..."
+                        value={searchTerm}
+                        onChange={e => setSearchTerm(e.target.value)}
+                        className="search-input"
+                    />
+                </div>
+                <div className="filter-controls">
+                     <div className="date-filter-group">
+                        <label htmlFor="start-date">Desde:</label>
+                        <input id="start-date" type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                        <label htmlFor="end-date">Hasta:</label>
+                        <input id="end-date" type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                    </div>
+                    <select value={clientTypeFilter} onChange={e => setClientTypeFilter(e.target.value)}>
+                        <option value="all">Todo Cliente</option>
+                        <option value="residencial">Residencial</option>
+                        <option value="negocio">Negocio</option>
+                    </select>
+                    <select value={serviceTypeFilter} onChange={e => setServiceTypeFilter(e.target.value)}>
+                        <option value="all">Todo Servicio</option>
+                        <option value="servicioNuevo">Servicio Nuevo</option>
+                        <option value="portabilidad">Portabilidad</option>
+                        <option value="winback">Winback</option>
+                    </select>
+                     <button onClick={handleSearch} className="search-button">
+                        <i className="fas fa-search"></i> Buscar
+                    </button>
+                </div>
+                <button onClick={handleExport} className="export-button">
+                    <i className="fas fa-file-csv"></i> Exportar
+                </button>
+            </div>
+
+            <div className="table-container">
+                <table className="folios-table">
+                    <thead>
+                        <tr>
+                            <th>Estatus</th>
+                            <th>Fecha</th>
+                            <th>Folio Siac</th>
+                            <th>Paquete Solicitado</th>
+                            <th>Tipo De Servicio</th>
+                            <th>Tipo De Cliente</th>
+                            <th>Fecha De Posteo</th>
+                            <th>Estatus Pisa</th>
+                            <th>Número de cliente</th>
+                            <th>Orden De Servicio</th>
+                            <th>Zona</th>
+                            <th>Pagado</th>
+                            {user.role === 'admin' && <th>Acciones</th>}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredFolios.length > 0 ? (
+                            filteredFolios.map(folio => (
+                                <React.Fragment key={folio.id}>
+                                    <tr className="clickable-row" onClick={() => setExpandedRowId(expandedRowId === folio.id ? null : folio.id)}>
+                                        <td data-label="Estatus">{folio.status || 'N/A'}</td>
+                                        <td data-label="Fecha">{folio.registrationDate}</td>
+                                        <td data-label="Folio Siac">{folio.siacFolioNumber}</td>
+                                        <td data-label="Paquete Solicitado">{folio.solicitedPackage || 'N/A'}</td>
+                                        <td data-label="Tipo De Servicio">{folio.serviceType}</td>
+                                        <td data-label="Tipo De Cliente">{folio.clientType}</td>
+                                        <td data-label="Fecha De Posteo">{folio.fechaDePosteo || 'N/A'}</td>
+                                        <td data-label="Estatus Pisa">{folio.estatusPisa || 'N/A'}</td>
+                                        <td data-label="Número de cliente">{folio.numDeCliente || 'N/A'}</td>
+                                        <td data-label="Orden De Servicio">{folio.ordenDeServicio || 'N/A'}</td>
+                                        <td data-label="Zona">{folio.zona || 'N/A'}</td>
+                                        <td data-label="Pagado">{folio.pagado || 'N/A'}</td>
+                                        {user.role === 'admin' && (
+                                            <td data-label="Acciones" className="actions-cell">
+                                                <button className="action-btn" onClick={(e) => { e.stopPropagation(); setFolioToUpdate(folio); }}>
+                                                    <i className="fas fa-edit"></i> Actualizar
+                                                </button>
+                                            </td>
+                                        )}
+                                    </tr>
+                                    {expandedRowId === folio.id && (
+                                        <tr className="expanded-details-row">
+                                            <td colSpan={user.role === 'admin' ? 13 : 12}>
+                                                <div className="expanded-details-content">
+                                                    <div className="details-section">
+                                                        <h4>Detalles del Folio</h4>
+                                                        <div className="details-grid">
+                                                            <div className="detail-item"><strong>Estatus</strong><span>{folio.status || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Fecha</strong><span>{folio.registrationDate}</span></div>
+                                                            <div className="detail-item"><strong>Folio Siac</strong><span>{folio.siacFolioNumber}</span></div>
+                                                            <div className="detail-item"><strong>Paquete Solicitado</strong><span>{folio.solicitedPackage || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Tipo de Servicio</strong><span>{folio.serviceType}</span></div>
+                                                            <div className="detail-item"><strong>Tipo de Cliente</strong><span>{folio.clientType}</span></div>
+                                                            <div className="detail-item"><strong>Fecha de Posteo</strong><span>{folio.fechaDePosteo || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Estatus Pisa</strong><span>{folio.estatusPisa || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Número de Cliente</strong><span>{folio.numDeCliente || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Orden de Servicio</strong><span>{folio.ordenDeServicio || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Zona</strong><span>{folio.zona || 'N/A'}</span></div>
+                                                            <div className="detail-item"><strong>Pagado</strong><span>{folio.pagado || 'N/A'}</span></div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="details-section">
+                                                        <h4>Documentos Adjuntos</h4>
+                                                        <div className="document-previews">
+                                                            {Object.entries(folio.documents).map(([key, value]) => value && (
+                                                                <div key={key} className="document-preview-item">
+                                                                    <strong>{key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}</strong>
+                                                                    <img src={value} alt={`Vista previa de ${key}`} />
+                                                                </div>
+                                                            ))}
+                                                            {Object.values(folio.documents).every(v => !v) && <p>No hay documentos adjuntos.</p>}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </React.Fragment>
+                            ))
+                        ) : (
+                            <tr>
+                                <td colSpan={user.role === 'admin' ? 13 : 12} className="no-results">No se encontraron folios.</td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+};
+
+const AnnouncementsView = ({ user, announcements, users, onAddAnnouncement }: { user: CurrentUser, announcements: Announcement[], users: { [key: string]: User }, onAddAnnouncement: (text: string, image: string | null) => void }) => {
+    const [text, setText] = useState('');
+    const [image, setImage] = useState<string | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [pendingFile, setPendingFile] = useState<{file: File, action: () => void} | null>(null);
+
+    const handleSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        if (!text.trim()) {
+            alert("El texto del anuncio no puede estar vacío.");
+            return;
+        }
+        onAddAnnouncement(text, image);
+        setText('');
+        setImage(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+    
+    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            const file = e.target.files[0];
+            const action = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setImage(reader.result as string);
+                };
+                reader.readAsDataURL(file);
+            };
+            setPendingFile({ file, action });
+            e.target.value = '';
+        }
+    };
+    
+    // Find the profile picture of the author
+    const findAuthorPic = (authorFullName: string) => {
+        const authorEntry = Object.values(users).find(u => u.fullName === authorFullName);
+        return authorEntry?.profilePicture;
+    };
+
+
+    return (
+        <div className="view-container">
+            {pendingFile && (
+                <FileUploadConfirmationModal
+                    fileName={pendingFile.file.name}
+                    onConfirm={() => {
+                        pendingFile.action();
+                        setPendingFile(null);
+                    }}
+                    onCancel={() => setPendingFile(null)}
+                />
+            )}
+            <h2><i className="fas fa-bullhorn"></i> Anuncios</h2>
+
+            {user.role === 'admin' && (
+                <div className="announcement-form cp-section">
+                    <h3>Crear Nuevo Anuncio</h3>
+                    <form onSubmit={handleSubmit}>
+                        <div className="form-group">
+                            <label htmlFor="announcement-text">Mensaje</label>
+                            <textarea
+                                id="announcement-text"
+                                value={text}
+                                onChange={e => setText(e.target.value)}
+                                placeholder="Escribe tu anuncio aquí..."
+                                rows={4}
+                                required
+                            ></textarea>
+                        </div>
+                        <div className="form-group">
+                             <label>Imagen (Opcional)</label>
+                             <div className="image-upload-container">
+                                 <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    onChange={handleImageUpload}
+                                    style={{ display: 'none' }}
+                                    accept="image/*"
+                                />
+                                <button type="button" className="secondary-button" onClick={() => fileInputRef.current?.click()}>
+                                    <i className="fas fa-upload"></i> {image ? 'Cambiar Imagen' : 'Subir Imagen'}
+                                </button>
+                                {image && (
+                                    <div className="image-preview small-preview">
+                                        <img src={image} alt="Vista previa del anuncio" />
+                                    </div>
+                                )}
+                             </div>
+                        </div>
+                        <button type="submit">Publicar Anuncio</button>
+                    </form>
+                </div>
+            )}
+            
+            <div className="announcements-feed">
+                {announcements.length > 0 ? (
+                    announcements.map(announcement => (
+                        <div key={announcement.id} className="announcement-card">
+                             {announcement.image && <img src={announcement.image} alt="Imagen del anuncio" className="announcement-image" />}
+                             <div className="announcement-content">
+                                <div className="announcement-header">
+                                    <img 
+                                        src={findAuthorPic(announcement.author) || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} 
+                                        alt={announcement.author} 
+                                        className="announcement-author-pic"
+                                    />
+                                    <div className="announcement-author-info">
+                                        <strong>{announcement.author}</strong>
+                                        <span className="announcement-date">{announcement.date}</span>
+                                    </div>
+                                </div>
+                                <p>{announcement.text}</p>
+                             </div>
+                        </div>
+                    ))
+                ) : (
+                    <p className="no-results">No hay anuncios para mostrar.</p>
+                )}
+            </div>
+        </div>
+    );
+};
+
+
+const ControlPanelView = ({ user, users, onApproveUser, onDeleteUser, onUpdateUserPosition, folios, onUpdateFoliosFromFile, activityLog }: { user: CurrentUser, users: { [key: string]: User }, onApproveUser: (email: string) => void, onDeleteUser: (email: string) => void, onUpdateUserPosition: (email: string, newPosition: string) => void, folios: Folio[], onUpdateFoliosFromFile: (file: File) => void, activityLog: ActivityLogEntry[] }) => {
+    const [activeTab, setActiveTab] = useState('requests');
+    const [confirmation, setConfirmation] = useState<{ action: 'approve' | 'delete', email: string, name: string } | null>(null);
+    const [uploadError, setUploadError] = useState('');
+    const [uploadSuccess, setUploadSuccess] = useState('');
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [logSearchTerm, setLogSearchTerm] = useState('');
+    const [pendingFile, setPendingFile] = useState<File | null>(null);
+
+    const isEdgarLovera = user.email === 'edgarlovera@heavenlydreams.com.mx';
+
+    const pendingUsers = Object.entries(users).filter(([email, user]) => user.status === 'pending' && user.role !== 'admin');
+    const approvedUsers = Object.entries(users).filter(([email, user]) => user.status === 'approved' && user.role !== 'admin');
+
+    const filteredLogs = activityLog.filter(log =>
+        log.userName.toLowerCase().includes(logSearchTerm.toLowerCase()) ||
+        log.userEmail.toLowerCase().includes(logSearchTerm.toLowerCase()) ||
+        log.action.replace('_', ' ').toLowerCase().includes(logSearchTerm.toLowerCase())
+    ).slice(0, 200);
+
+    const formatAction = (action: ActivityLogEntry['action']) => {
+        const map = { 'login': 'Inicio de Sesión', 'logout': 'Cierre de Sesión', 'profile_update': 'Actualización de Perfil', 'folio_registration': 'Registro de Folio' };
+        return map[action] || action;
+    };
+    
+    const isPlaceholderEmail = (email: string) => email.endsWith('@hdreams.local');
+
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (file) {
+            setUploadError(''); setUploadSuccess(''); setPendingFile(file);
+        }
+        if (event.target) event.target.value = '';
+    };
+
+    const confirmAction = (email: string, name: string, action: 'approve' | 'delete') => {
+        setConfirmation({ action, email, name });
+    };
+
+    const executeAction = () => {
+        if (confirmation) {
+            if (confirmation.action === 'approve') onApproveUser(confirmation.email);
+            else if (confirmation.action === 'delete') onDeleteUser(confirmation.email);
+            setConfirmation(null);
+        }
+    };
+
+    return (
+        <div className="view-container">
+            {pendingFile && (
+                <FileUploadConfirmationModal
+                    fileName={pendingFile.name}
+                    onConfirm={() => {
+                        try {
+                            onUpdateFoliosFromFile(pendingFile);
+                            setUploadSuccess(`Archivo "${pendingFile.name}" procesado con éxito.`);
+                        } catch (error) {
+                            if (error instanceof Error) setUploadError(`Error al procesar el archivo: ${error.message}`);
+                            else setUploadError('Ocurrió un error desconocido al procesar el archivo.');
+                        }
+                        setPendingFile(null);
+                    }}
+                    onCancel={() => setPendingFile(null)}
+                />
+            )}
+            <h2><i className="fas fa-cogs"></i> Panel de Control</h2>
+
+            <div className="cp-section">
+                <h3><i className="fas fa-upload"></i> Actualización Masiva de Folios</h3>
+                <div className="cp-actions-row">
+                    <div className="file-upload-wrapper">
+                        <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} accept=".csv" />
+                        <button type="button" onClick={() => fileInputRef.current?.click()}><i className="fas fa-file-csv"></i> Subir CSV</button>
+                    </div>
+                </div>
+                {uploadError && <p className="error" style={{ marginTop: '1rem' }}>{uploadError}</p>}
+                {uploadSuccess && <p className="success" style={{ marginTop: '1rem' }}>{uploadSuccess}</p>}
+            </div>
+
+            <div className="cp-section">
+                <h3><i className="fas fa-users-cog"></i> Gestión de Usuarios</h3>
+                <div className="cp-tabs">
+                    <button className={`cp-tab-btn ${activeTab === 'requests' ? 'active' : ''}`} onClick={() => setActiveTab('requests')}>
+                        Solicitudes de Registro ({pendingUsers.length})
+                    </button>
+                    <button className={`cp-tab-btn ${activeTab === 'approved' ? 'active' : ''}`} onClick={() => setActiveTab('approved')}>
+                        Gestionar Usuarios Aprobados
+                    </button>
+                </div>
+                <div className="cp-tab-content">
+                    {activeTab === 'requests' && (
+                        <div className="registration-requests-container">
+                            {pendingUsers.length > 0 ? (
+                                pendingUsers.map(([email, pUser]) => (
+                                    <div key={email} className="registration-request-card">
+                                        <div className="request-card-header">
+                                            <img src={pUser.profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt={pUser.fullName} />
+                                            <div>
+                                                <h4>{pUser.fullName}</h4>
+                                                <span>@{pUser.username}</span>
+                                            </div>
+                                        </div>
+                                        <div className="request-details-grid">
+                                            <div className="detail-item"><strong>Email</strong><span>{isPlaceholderEmail(email) ? 'No especificado' : email}</span></div>
+                                            <div className="detail-item"><strong>Teléfono</strong><span>{pUser.phone}</span></div>
+                                            <div className="detail-item"><strong>Edad</strong><span>{pUser.age}</span></div>
+                                            <div className="detail-item"><strong>F. Nacimiento</strong><span>{new Date(pUser.dob).toLocaleDateString('es-ES', { timeZone: 'UTC' })}</span></div>
+                                            <div className="detail-item"><strong>Nacionalidad</strong><span>{pUser.nationality}</span></div>
+                                            <div className="detail-item"><strong>Supervisor</strong><span>{pUser.assignedSupervisor}</span></div>
+                                            <div className="detail-item position-item"><strong>Puesto a desempeñar</strong>
+                                                {isEdgarLovera ? (
+                                                    <select
+                                                        value={pUser.currentPosition || ''}
+                                                        onChange={(e) => onUpdateUserPosition(email, e.target.value)}
+                                                        className="user-position-select"
+                                                        onClick={(e) => e.stopPropagation()}
+                                                    >
+                                                        <option value="Capacitación">Capacitación</option>
+                                                        <option value="Asesor">Asesor</option>
+                                                        <option value="Supervisor">Supervisor</option>
+                                                        <option value="Supervisor líder">Supervisor líder</option>
+                                                        <option value="Asistente">Asistente</option>
+                                                    </select>
+                                                ) : (
+                                                    <span>{pUser.currentPosition}</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="request-actions">
+                                            <button className="action-btn approve" onClick={() => confirmAction(email, pUser.fullName, 'approve')}><i className="fas fa-check"></i> Aprobar</button>
+                                            <button className="action-btn delete" onClick={() => confirmAction(email, pUser.fullName, 'delete')}><i className="fas fa-trash-alt"></i> Eliminar</button>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="no-results">No hay solicitudes de registro pendientes.</p>
+                            )}
+                        </div>
+                    )}
+                    {activeTab === 'approved' && (
+                        <div className="table-container">
+                            <table className="user-management-table">
+                                <thead><tr><th>Nombre</th><th>Email</th><th>Puesto</th><th>Acciones</th></tr></thead>
+                                <tbody>
+                                    {approvedUsers.length > 0 ? (
+                                        approvedUsers.map(([email, aUser]) => (
+                                            <tr key={email}>
+                                                <td data-label="Nombre">{aUser.fullName}</td>
+                                                <td data-label="Email">{isPlaceholderEmail(email) ? 'No especificado' : email}</td>
+                                                <td data-label="Puesto">
+                                                    {isEdgarLovera ? (
+                                                        <select
+                                                            value={aUser.currentPosition || ''}
+                                                            onChange={(e) => onUpdateUserPosition(email, e.target.value)}
+                                                            className="user-position-select"
+                                                        >
+                                                            <option value="Capacitación">Capacitación</option>
+                                                            <option value="Asesor">Asesor</option>
+                                                            <option value="Supervisor">Supervisor</option>
+                                                            <option value="Supervisor líder">Supervisor líder</option>
+                                                            <option value="Asistente">Asistente</option>
+                                                        </select>
+                                                    ) : (
+                                                        <span>{aUser.currentPosition}</span>
+                                                    )}
+                                                </td>
+                                                <td data-label="Acciones" className="actions-cell">
+                                                    <button className="action-btn delete" onClick={() => confirmAction(email, aUser.fullName, 'delete')}><i className="fas fa-trash-alt"></i> Eliminar</button>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr><td colSpan={4} className="no-results">No hay usuarios aprobados.</td></tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {confirmation && (
+                <div className="confirmation-modal">
+                    <div className="confirmation-modal-content">
+                        <h3>Confirmar Acción</h3>
+                        <p>
+                            ¿Estás seguro de que quieres {confirmation.action === 'approve' ? 'aprobar' : 'eliminar'} al usuario <strong>{confirmation.name}</strong>?
+                            {confirmation.action === 'delete' && <span style={{ display: 'block', color: 'var(--error-color)', fontWeight: 'bold', marginTop: '0.5rem' }}>Esta acción no se puede deshacer.</span>}
+                        </p>
+                        <div className="button-group">
+                            <button className="secondary-button" onClick={() => setConfirmation(null)}>Cancelar</button>
+                            <button className={confirmation.action} onClick={executeAction}>{confirmation.action === 'approve' ? 'Aprobar' : 'Eliminar'}</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <div className="cp-section">
+                <h3><i className="fas fa-history"></i> Registro de Actividad de Usuarios</h3>
+                <div className="search-container" style={{ marginBottom: '1rem' }}>
+                    <i className="fas fa-search input-icon"></i>
+                    <input type="text" placeholder="Buscar por usuario, email o acción..." value={logSearchTerm} onChange={e => setLogSearchTerm(e.target.value)} className="search-input" />
+                </div>
+                <div className="table-container" style={{ maxHeight: '400px', overflowY: 'auto' }}>
+                    <table className="user-management-table">
+                        <thead><tr><th>Fecha y Hora</th><th>Usuario</th><th>Acción</th><th>Detalles</th></tr></thead>
+                        <tbody>
+                            {filteredLogs.length > 0 ? (
+                                filteredLogs.map(log => (
+                                    <tr key={log.id}>
+                                        <td data-label="Fecha y Hora">{new Date(log.timestamp).toLocaleString('es-ES')}</td>
+                                        <td data-label="Usuario">{log.userName}<br /><small style={{ color: '#6c757d' }}>{log.userEmail}</small></td>
+                                        <td data-label="Acción">{formatAction(log.action)}</td>
+                                        <td data-label="Detalles">{log.details || 'N/A'}</td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr><td colSpan={4} className="no-results">No se encontraron registros de actividad.</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
+interface PayrollPeriod {
+    year: number;
+    week: number;
+    folios: string[];
+    grossTotal: number;
+    discounts: number;
+    netTotal: number;
+    documents: {
+        libro?: string;
+        recibo?: string;
+    };
+    clientNames: string[];
+}
+
+const PayrollView = ({ user, folios, payrollDocs }: { user: CurrentUser, folios: Folio[], payrollDocs: { [key: string]: PayrollDocument } }) => {
+    const [searchYear, setSearchYear] = useState(new Date().getFullYear());
+    const [searchWeek, setSearchWeek] = useState(1);
+    const [searchResults, setSearchResults] = useState<PayrollPeriod[]>([]);
+    const [noResultsFound, setNoResultsFound] = useState(false);
+    const [expandedRow, setExpandedRow] = useState<string | null>(null);
+    const [sortConfig, setSortConfig] = useState<{ key: keyof PayrollPeriod; direction: 'ascending' | 'descending' } | null>(null);
+
+    const years = Array.from({ length: new Date().getFullYear() - 2019 }, (_, i) => new Date().getFullYear() - i);
+    const weeks = Array.from({ length: 52 }, (_, i) => i + 1);
+
+    const handleSearch = (e: FormEvent) => {
+        e.preventDefault();
+        setExpandedRow(null); // Reset expanded row on new search
+        const key = `${user.email}-${searchYear}-${searchWeek}`;
+        const userFoliosThisPeriod = folios.filter(f => {
+            const [day, month, year] = f.registrationDate.split('/').map(Number);
+            const folioDate = new Date(year, month - 1, day);
+            
+            // Calculate week number for the folioDate
+            const firstDayOfYear = new Date(folioDate.getFullYear(), 0, 1);
+            const pastDaysOfYear = (folioDate.getTime() - firstDayOfYear.getTime()) / 86400000;
+            const folioWeek = Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
+
+            return f.registeredBy === user.fullName &&
+                   folioDate.getFullYear() === searchYear &&
+                   folioWeek === searchWeek;
+        });
+
+        const docs = payrollDocs[key];
+        
+        if (userFoliosThisPeriod.length > 0 || docs) {
+            const grossTotal = userFoliosThisPeriod.length * 250; // Example calculation
+            const discounts = 0; // Example calculation
+            const netTotal = grossTotal - discounts;
+
+            const result: PayrollPeriod = {
+                year: searchYear,
+                week: searchWeek,
+                folios: userFoliosThisPeriod.map(f => f.siacFolioNumber),
+                clientNames: userFoliosThisPeriod.map(f => f.clientName),
+                grossTotal,
+                discounts,
+                netTotal,
+                documents: {
+                    libro: docs?.libroDePago ? URL.createObjectURL(docs.libroDePago) : undefined,
+                    recibo: docs?.comprobante ? URL.createObjectURL(docs.comprobante) : undefined,
+                },
+            };
+            setSearchResults([result]);
+            setNoResultsFound(false);
+        } else {
+            setSearchResults([]);
+            setNoResultsFound(true);
+        }
+    };
+    
+    const sortedResults = useMemo(() => {
+        let sortableItems = [...searchResults];
+        if (sortConfig !== null) {
+            sortableItems.sort((a, b) => {
+                let aValue = a[sortConfig.key];
+                let bValue = b[sortConfig.key];
+                
+                if (sortConfig.key === 'folios') {
+                    aValue = a.folios.length;
+                    bValue = b.folios.length;
+                }
+
+                if (aValue < bValue) {
+                    return sortConfig.direction === 'ascending' ? -1 : 1;
+                }
+                if (aValue > bValue) {
+                    return sortConfig.direction === 'ascending' ? 1 : -1;
+                }
+                return 0;
+            });
+        }
+        return sortableItems;
+    }, [searchResults, sortConfig]);
+    
+    const requestSort = (key: keyof PayrollPeriod) => {
+        let direction: 'ascending' | 'descending' = 'ascending';
+        if (sortConfig && sortConfig.key === key && sortConfig.direction === 'ascending') {
+            direction = 'descending';
+        }
+        setSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (key: keyof PayrollPeriod) => {
+        if (!sortConfig || sortConfig.key !== key) {
+            return <i className="fas fa-sort"></i>;
+        }
+        if (sortConfig.direction === 'ascending') {
+            return <i className="fas fa-sort-up"></i>;
+        }
+        return <i className="fas fa-sort-down"></i>;
+    };
+    
+    const toggleRow = (periodKey: string) => {
+        setExpandedRow(expandedRow === periodKey ? null : periodKey);
+    };
+
+    return (
+        <div className="view-container payroll-dashboard">
+            <div className="view-header">
+                <h2><i className="fas fa-money-check-alt"></i> Consulta de Nóminas</h2>
+                <p>Busque sus registros de nómina por año y semana.</p>
+            </div>
+            
+             <div className="payroll-history-section">
+                <h3>Buscar Período de Nómina</h3>
+                <form onSubmit={handleSearch} className="payroll-filters">
+                     <div className="form-group">
+                        <label htmlFor="payroll-year">Año</label>
+                        <select id="payroll-year" value={searchYear} onChange={e => setSearchYear(Number(e.target.value))}>
+                            {years.map(y => <option key={y} value={y}>{y}</option>)}
+                        </select>
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="payroll-week">Semana</label>
+                        <select id="payroll-week" value={searchWeek} onChange={e => setSearchWeek(Number(e.target.value))}>
+                            {weeks.map(w => <option key={w} value={w}>{w}</option>)}
+                        </select>
+                    </div>
+                    <button type="submit">Buscar</button>
+                </form>
+
+                {searchResults.length > 0 && (
+                    <div className="table-container" style={{ marginTop: '2rem' }}>
+                         <table className="payroll-history-table">
+                            <thead>
+                                <tr>
+                                    <th onClick={() => requestSort('year')} className="sortable-header">
+                                        Período {getSortIcon('year')}
+                                    </th>
+                                     <th onClick={() => requestSort('folios')} className="sortable-header">
+                                        Folios {getSortIcon('folios')}
+                                    </th>
+                                    <th onClick={() => requestSort('grossTotal')} className="sortable-header">
+                                        Total Bruto {getSortIcon('grossTotal')}
+                                    </th>
+                                    <th onClick={() => requestSort('discounts')} className="sortable-header">
+                                        Descuentos {getSortIcon('discounts')}
+                                    </th>
+                                    <th onClick={() => requestSort('netTotal')} className="sortable-header">
+                                        Total Neto {getSortIcon('netTotal')}
+                                    </th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {sortedResults.map(period => {
+                                     const periodKey = `${period.year}-${period.week}`;
+                                     const isExpanded = expandedRow === periodKey;
+                                     return (
+                                        <React.Fragment key={periodKey}>
+                                            <tr className="clickable-row" onClick={() => toggleRow(periodKey)}>
+                                                <td data-label="Período">{period.year} - {String(period.week).padStart(2, '0')}</td>
+                                                <td data-label="Folios">{period.folios.length}</td>
+                                                <td data-label="Total Bruto">{period.grossTotal.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</td>
+                                                <td data-label="Descuentos" className={period.discounts > 0 ? 'negative-value' : ''}>
+                                                    {period.discounts.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}
+                                                </td>
+                                                <td data-label="Total Neto"><strong>{period.netTotal.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</strong></td>
+                                                <td data-label="Acciones" className="actions-cell">
+                                                    <a
+                                                        href={period.documents.libro}
+                                                        download={`Libro_Pago_${user.username}_${period.year}_S${period.week}.pdf`}
+                                                        className={`action-btn download ${!period.documents.libro ? 'disabled' : ''}`}
+                                                        onClick={(e) => !period.documents.libro && e.preventDefault()}
+                                                        aria-disabled={!period.documents.libro}
+                                                    >
+                                                        <i className="fas fa-book"></i> Libro
+                                                    </a>
+                                                    <a
+                                                        href={period.documents.recibo}
+                                                        download={`Recibo_Pago_${user.username}_${period.year}_S${period.week}.pdf`}
+                                                        className={`action-btn download ${!period.documents.recibo ? 'disabled' : ''}`}
+                                                        onClick={(e) => !period.documents.recibo && e.preventDefault()}
+                                                        aria-disabled={!period.documents.recibo}
+                                                    >
+                                                        <i className="fas fa-receipt"></i> Recibo
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                            {isExpanded && (
+                                                <tr className="expanded-details-row">
+                                                    <td colSpan={6}>
+                                                        <div className="expanded-details-content">
+                                                            <h5>Detalle de Folios ({period.folios.length}) para el Período {periodKey}</h5>
+                                                            {period.clientNames.length > 0 ? (
+                                                                <ul className="folio-client-list">
+                                                                    {period.clientNames.map((name, index) => (
+                                                                        <li key={index}>{name}</li>
+                                                                    ))}
+                                                                </ul>
+                                                            ) : (
+                                                                <p>No se registraron folios en este período.</p>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </React.Fragment>
+                                     );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+                 {noResultsFound && (
+                    <div className="no-results" style={{ marginTop: '2rem' }}>
+                        No se encontraron registros de nómina para el período seleccionado.
+                    </div>
+                )}
+            </div>
+
+            {searchResults.length === 0 && !noResultsFound && (
+                <div className="payroll-initial-state">
+                     <img src="https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/payroll-placeholder.4c3c3a41.svg" alt="Ilustración de búsqueda" />
+                    <h3>Listo para buscar</h3>
+                    <p>Utilice los filtros de arriba para encontrar un período de pago específico y ver sus detalles y documentos.</p>
+                </div>
+            )}
+        </div>
+    );
+};
+
+
+// --- AUTHENTICATION COMPONENTS ---
+interface LoginScreenProps {
+    onLogin: (e: FormEvent) => void;
+    onSwitchToRegister: () => void;
+    onForgotPassword: () => void;
+    onRememberMeChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    rememberMe: boolean;
+}
+
+const LoginScreen = ({ onLogin, onSwitchToRegister, onForgotPassword, onRememberMeChange, rememberMe }: LoginScreenProps) => {
+    const [showPassword, setShowPassword] = useState(false);
+    return (
+        <div className="container">
+            <Logo />
+            <h1>Iniciar Sesión</h1>
+            <form onSubmit={onLogin}>
+                <div className="form-group">
+                    <div className="input-icon-wrapper">
+                        <i className="fas fa-user input-icon"></i>
+                        <input name="identifier" type="text" placeholder="Email, Usuario o Teléfono" required />
+                    </div>
+                </div>
+                <div className="form-group">
+                    <div className="input-icon-wrapper">
+                         <i className="fas fa-lock input-icon"></i>
+                        <input name="password" type={showPassword ? "text" : "password"} placeholder="Contraseña" required />
+                        <button type="button" className="password-toggle-btn" onClick={() => setShowPassword(!showPassword)}>
+                            <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                        </button>
+                    </div>
+                </div>
+                <div className="remember-me-group">
+                    <input type="checkbox" id="remember-me" checked={rememberMe} onChange={onRememberMeChange} />
+                    <label htmlFor="remember-me">Recordarme</label>
+                </div>
+                <div className="forgot-password-link">
+                    <button type="button" onClick={onForgotPassword}>¿Olvidaste tu contraseña?</button>
+                </div>
+                <div className="button-group-stacked">
+                    <button type="submit">Iniciar Sesión</button>
+                    <button type="button" className="secondary-button" onClick={onSwitchToRegister}>
+                        Crear Cuenta
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+};
+
+const RegistrationSuccessScreen = ({ onBackToLogin }: { onBackToLogin: () => void }) => {
+    return (
+        <div className="container">
+            <div className="text-center">
+                <i className="fas fa-check-circle success-icon"></i>
+                <h2>¡Registro Exitoso!</h2>
+                <p>Tu solicitud de registro ha sido enviada.</p>
+                <p>Un administrador revisará tu información y recibirás una notificación una vez que tu cuenta sea aprobada.</p>
+                <div className="button-group-stacked">
+                    <button type="button" onClick={onBackToLogin}>
+                        Volver a Iniciar Sesión
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const RegistrationScreen = ({ onRegister, onSwitchToLogin }: { onRegister: (user: User, email: string) => void, onSwitchToLogin: () => void }) => {
+    const [step, setStep] = useState(1);
+    const [formData, setFormData] = useState({
+        fullName: '',
+        username: '',
+        email: '',
+        password: '',
+        confirmPassword: '',
+        age: '',
+        dob: '',
+        phone: '',
+        nationality: '',
+        currentPosition: '',
+        assignedSupervisor: '',
+    });
+    const [errors, setErrors] = useState<{ [key: string]: string }>({});
+    const [agreedToTerms, setAgreedToTerms] = useState(false);
+    const [showTermsModal, setShowTermsModal] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+        if (errors[name]) {
+            setErrors(prev => ({ ...prev, [name]: '' }));
+        }
+    };
+    
+    const validateStep = () => {
+        const newErrors: { [key: string]: string } = {};
+        if (step === 1) {
+            if (!formData.fullName) newErrors.fullName = 'El nombre completo es obligatorio.';
+            if (!formData.username) newErrors.username = 'El nombre de usuario es obligatorio.';
+            if (formData.email && !/\S+@\S+\.\S+/.test(formData.email)) {
+                newErrors.email = 'El formato del email no es válido.';
+            }
+            if (!formData.password) newErrors.password = 'La contraseña es obligatoria.';
+            else if (formData.password.length < 6) newErrors.password = 'La contraseña debe tener al menos 6 caracteres.';
+            if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Las contraseñas no coinciden.';
+        }
+        if (step === 2) {
+            if (!formData.age) newErrors.age = 'La edad es obligatoria.';
+            if (!formData.dob) newErrors.dob = 'La fecha de nacimiento es obligatoria.';
+            if (!formData.phone) newErrors.phone = 'El teléfono es obligatorio.';
+            if (!formData.nationality) newErrors.nationality = 'La nacionalidad es obligatoria.';
+        }
+        if (step === 3) {
+            if (!formData.currentPosition) newErrors.currentPosition = 'El puesto es obligatorio.';
+            if (!formData.assignedSupervisor) newErrors.assignedSupervisor = 'El supervisor es obligatorio.';
+        }
+        setErrors(newErrors);
+        return Object.keys(newErrors).length === 0;
+    };
+
+    const handleNextStep = () => {
+        if (validateStep()) {
+            setStep(prev => prev + 1);
+        }
+    };
+
+    const handlePrevStep = () => {
+        setStep(prev => prev - 1);
+    };
+
+    const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (!validateStep()) return;
+        
+        const newUser: User = {
+            username: formData.username,
+            password: formData.password,
+            fullName: formData.fullName,
+            age: Number(formData.age),
+            dob: formData.dob,
+            phone: formData.phone,
+            nationality: formData.nationality,
+            currentPosition: formData.currentPosition,
+            assignedSupervisor: formData.assignedSupervisor,
+            role: 'user',
+            status: 'pending'
+        };
+        
+        onRegister(newUser, formData.email);
+    };
+
+    const TermsModal = () => (
+        <div className="terms-modal">
+            <div className="terms-modal-content">
+                <div className="terms-modal-header">
+                    <h3>Términos y Condiciones</h3>
+                    <button onClick={() => setShowTermsModal(false)}>&times;</button>
+                </div>
+                <div className="terms-modal-body">
+                    <p><strong>Última actualización: 24 de Julio de 2024</strong></p>
+                    <p>Bienvenido a HDreamsAPP. Estos términos y condiciones describen las reglas y regulaciones para el uso del sitio web de HDreamsAPP.</p>
+                    <h4>1. Aceptación de los Términos</h4>
+                    <p>Al acceder a esta aplicación, asumimos que aceptas estos términos y condiciones. No continúes usando HDreamsAPP si no estás de acuerdo con todos los términos y condiciones establecidos en esta página.</p>
+                    <h4>2. Cuentas de Usuario</h4>
+                    <p>Cuando creas una cuenta con nosotros, debes proporcionarnos información precisa, completa y actual en todo momento. El no hacerlo constituye un incumplimiento de los Términos, lo que puede resultar en la terminación inmediata de tu cuenta en nuestro Servicio.</p>
+                    <p>Eres responsable de salvaguardar la contraseña que utilizas para acceder al Servicio y de cualquier actividad o acción bajo tu contraseña.</p>
+                    <h4>3. Contenido</h4>
+                    <p>Nuestro Servicio te permite publicar, vincular, almacenar, compartir y de otra manera poner a disposición cierta información, texto, gráficos, videos u otro material ("Contenido"). Eres responsable del Contenido que publicas en el Servicio, incluida su legalidad, fiabilidad y adecuación.</p>
+                    <h4>4. Propiedad Intelectual</h4>
+                    <p>El Servicio y su contenido original, características y funcionalidad son y seguirán siendo propiedad exclusiva de HDreamsAPP y sus licenciantes.</p>
+                    <h4>5. Terminación</h4>
+                    <p>Podemos terminar o suspender tu cuenta inmediatamente, sin previo aviso ni responsabilidad, por cualquier motivo, incluido, entre otros, si incumples los Términos.</p>
+                    <h4>6. Cambios en los Términos</h4>
+                    <p>Nos reservamos el derecho, a nuestra sola discreción, de modificar o reemplazar estos Términos en cualquier momento. Si una revisión es material, intentaremos proporcionar un aviso de al menos 30 días antes de que entren en vigencia los nuevos términos. Lo que constituye un cambio material se determinará a nuestra sola discreción.</p>
+                </div>
+            </div>
+        </div>
+    );
+
+    const stepNames = ["Cuenta", "Personal", "Empleo"];
+
+    return (
+        <div className="container registration-container">
+            {showTermsModal && <TermsModal />}
+            <Logo />
+            <h1>Crear Cuenta</h1>
+
+            <div className="progress-bar-container">
+                <div className="progress-bar-line" style={{ width: `${((step - 1) / (stepNames.length - 1)) * 100}%` }}></div>
+                {stepNames.map((name, index) => (
+                    <div key={name} className={`progress-step ${step > index + 1 ? 'completed' : ''} ${step === index + 1 ? 'active' : ''}`}>
+                        <div className="progress-step-icon">
+                           {step > index + 1 ? <i className="fas fa-check"></i> : index + 1}
+                        </div>
+                        <div className="progress-step-label">{name}</div>
+                    </div>
+                ))}
+            </div>
+
+            <form onSubmit={handleSubmit} noValidate>
+                {step === 1 && (
+                    <div className="step-content">
+                        <fieldset>
+                            <legend>Datos de Cuenta</legend>
+                            <div className="form-group">
+                                <label>Nombre Completo<span className="required-star">*</span></label>
+                                <input name="fullName" type="text" placeholder="Tu Nombre Completo" value={formData.fullName} onChange={handleChange} required />
+                                {errors.fullName && <p className="field-error">{errors.fullName}</p>}
+                            </div>
+                            <div className="form-grid-2-col">
+                                <div className="form-group">
+                                    <label>Nombre de Usuario<span className="required-star">*</span></label>
+                                    <input name="username" type="text" placeholder="Elige un nombre de usuario" value={formData.username} onChange={handleChange} required />
+                                    {errors.username && <p className="field-error">{errors.username}</p>}
+                                </div>
+                                <div className="form-group">
+                                    <label>Email (Opcional)</label>
+                                    <input name="email" type="email" placeholder="tu@email.com" value={formData.email} onChange={handleChange} />
+                                    {errors.email && <p className="field-error">{errors.email}</p>}
+                                </div>
+                            </div>
+                        </fieldset>
+                        <fieldset>
+                            <legend>Contraseña</legend>
+                            <div className="form-grid-2-col">
+                                <div className="form-group">
+                                    <label>Contraseña<span className="required-star">*</span></label>
+                                    <div className="input-icon-wrapper">
+                                        <input name="password" type={showPassword ? 'text' : 'password'} placeholder="Crea una contraseña" required value={formData.password} onChange={handleChange} />
+                                        <button type="button" className="password-toggle-btn" onClick={() => setShowPassword(!showPassword)}>
+                                            <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                                        </button>
+                                    </div>
+                                    {errors.password && <p className="field-error">{errors.password}</p>}
+                                </div>
+                                <div className="form-group">
+                                    <label>Confirmar Contraseña<span className="required-star">*</span></label>
+                                    <div className="input-icon-wrapper">
+                                        <input name="confirmPassword" type={showConfirmPassword ? 'text' : 'password'} placeholder="Confirma tu contraseña" required value={formData.confirmPassword} onChange={handleChange} className={errors.confirmPassword ? 'input-error' : ''}/>
+                                        <button type="button" className="password-toggle-btn" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
+                                            <i className={`fas ${showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                                        </button>
+                                    </div>
+                                    {errors.confirmPassword && <p className="field-error">{errors.confirmPassword}</p>}
+                                </div>
+                            </div>
+                        </fieldset>
+                    </div>
+                )}
+
+                {step === 2 && (
+                    <div className="step-content">
+                        <fieldset>
+                            <legend>Detalles Personales</legend>
+                            <div className="form-grid-2-col">
+                                <div className="form-group">
+                                    <label>Edad<span className="required-star">*</span></label>
+                                    <input name="age" type="number" placeholder="Tu edad" value={formData.age} onChange={handleChange} required />
+                                    {errors.age && <p className="field-error">{errors.age}</p>}
+                                </div>
+                                <div className="form-group">
+                                    <label>Fecha de Nacimiento<span className="required-star">*</span></label>
+                                    <input name="dob" type="date" value={formData.dob} onChange={handleChange} required />
+                                    {errors.dob && <p className="field-error">{errors.dob}</p>}
+                                </div>
+                            </div>
+                             <div className="form-group">
+                                <label>Teléfono<span className="required-star">*</span></label>
+                                <input name="phone" type="tel" placeholder="Tu número de teléfono" value={formData.phone} onChange={handleChange} required />
+                                {errors.phone && <p className="field-error">{errors.phone}</p>}
+                            </div>
+                            <div className="form-group">
+                                <label>Nacionalidad<span className="required-star">*</span></label>
+                                <select name="nationality" value={formData.nationality} onChange={handleChange} required>
+                                    <option value="" disabled>Selecciona tu país</option>
+                                    {countries.map(country => <option key={country} value={country}>{country}</option>)}
+                                </select>
+                                {errors.nationality && <p className="field-error">{errors.nationality}</p>}
+                            </div>
+                        </fieldset>
+                    </div>
+                )}
+                
+                {step === 3 && (
+                     <div className="step-content">
+                        <fieldset>
+                            <legend>Información de Empleo</legend>
+                            <div className="form-group">
+                                <label>Puesto a desempeñar<span className="required-star">*</span></label>
+                                <select name="currentPosition" value={formData.currentPosition} onChange={handleChange} required>
+                                    <option value="" disabled>Selecciona un puesto</option>
+                                    <option value="Capacitación">Capacitación</option>
+                                    <option value="Asesor">Asesor</option>
+                                    <option value="Supervisor">Supervisor</option>
+                                    <option value="Supervisor líder">Supervisor líder</option>
+                                    <option value="Asistente">Asistente</option>
+                                </select>
+                                {errors.currentPosition && <p className="field-error">{errors.currentPosition}</p>}
+                            </div>
+                            <div className="form-group">
+                                <label>Nombre del supervisor<span className="required-star">*</span></label>
+                                <input name="assignedSupervisor" type="text" placeholder="Nombre de tu supervisor" value={formData.assignedSupervisor} onChange={handleChange} required />
+                                {errors.assignedSupervisor && <p className="field-error">{errors.assignedSupervisor}</p>}
+                            </div>
+                        </fieldset>
+                        <div className="form-group terms-group">
+                            <input
+                                type="checkbox"
+                                id="terms"
+                                checked={agreedToTerms}
+                                onChange={(e) => setAgreedToTerms(e.target.checked)}
+                            />
+                            <label htmlFor="terms">
+                                Acepto los <span className="terms-link" onClick={() => setShowTermsModal(true)}>Términos y Condiciones</span>
+                            </label>
+                        </div>
+                    </div>
+                )}
+
+                <div className="step-nav-buttons">
+                    {step > 1 && (
+                        <button type="button" className="secondary-button" onClick={handlePrevStep}>
+                            Atrás
+                        </button>
+                    )}
+                    {step < 3 ? (
+                        <button type="button" onClick={handleNextStep}>
+                            Siguiente
+                        </button>
+                    ) : (
+                        <button type="submit" disabled={!agreedToTerms}>
+                            Registrarse
+                        </button>
+                    )}
+                </div>
+
+                <div className="button-group-stacked">
+                    <button type="button" className="link-button" onClick={onSwitchToLogin}>
+                        ¿Ya tienes cuenta? Inicia Sesión
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+};
+
+const ForgotPasswordScreen = ({ users, onPasswordUpdated, onBackToLogin }: { users: { [key: string]: User }, onPasswordUpdated: (email: string, newPass: string) => void, onBackToLogin: () => void }) => {
+    const [stage, setStage] = useState<'email' | 'code' | 'success'>('email');
+    const [email, setEmail] = useState('');
+    const [code, setCode] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [error, setError] = useState('');
+    const [simulatedCode, setSimulatedCode] = useState('');
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+
+    const handleEmailSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        const userExists = Object.keys(users).find(key => key.toLowerCase() === email.toLowerCase());
+        if (userExists) {
+            setError('');
+            const randomCode = Math.floor(100000 + Math.random() * 900000).toString();
+            setSimulatedCode(randomCode);
+            // In a real app, this would be emailed. For this simulation, we'll alert it.
+            alert(`Tu código de recuperación es: ${randomCode}\n(Esto es una simulación, en una aplicación real se enviaría por correo electrónico)`);
+            setStage('code');
+        } else {
+            setError('No se encontró ninguna cuenta con ese correo electrónico.');
+        }
+    };
+
+    const handleCodeSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        if (code !== simulatedCode) {
+            setError('El código de recuperación es incorrecto.');
+            return;
+        }
+        if (newPassword.length < 6) {
+             setError('La nueva contraseña debe tener al menos 6 caracteres.');
+             return;
+        }
+        if (newPassword !== confirmPassword) {
+            setError('Las contraseñas no coinciden.');
+            return;
+        }
+        setError('');
+        onPasswordUpdated(email, newPassword);
+        setStage('success');
+    };
+
+    const renderContent = () => {
+        switch (stage) {
+            case 'email':
+                return (
+                    <form onSubmit={handleEmailSubmit}>
+                        <p>Ingresa tu correo electrónico y te enviaremos un código para restablecer tu contraseña.</p>
+                        <div className="form-group">
+                            <div className="input-icon-wrapper">
+                                <i className="fas fa-envelope input-icon"></i>
+                                <input
+                                    type="email"
+                                    placeholder="tu@email.com"
+                                    value={email}
+                                    onChange={e => setEmail(e.target.value)}
+                                    required
+                                />
+                            </div>
+                        </div>
+                        {error && <p className="error" style={{marginTop: 0, marginBottom: '1rem'}}>{error}</p>}
+                        <div className="button-group-stacked">
+                            <button type="submit">Enviar Código</button>
+                            <button type="button" className="secondary-button" onClick={onBackToLogin}>
+                                Volver a Iniciar Sesión
+                            </button>
+                        </div>
+                    </form>
+                );
+            case 'code':
+                 return (
+                    <form onSubmit={handleCodeSubmit}>
+                        <p>Ingresa el código que enviamos a <strong>{email}</strong> y tu nueva contraseña.</p>
+                        <div className="form-group">
+                            <label>Código de Recuperación</label>
+                            <input type="text" value={code} onChange={e => setCode(e.target.value)} required />
+                        </div>
+                        <div className="form-group">
+                            <label>Nueva Contraseña</label>
+                            <div className="input-icon-wrapper">
+                                <input type={showNewPassword ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
+                                <button type="button" className="password-toggle-btn" onClick={() => setShowNewPassword(!showNewPassword)}>
+                                     <i className={`fas ${showNewPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                                </button>
+                            </div>
+                        </div>
+                         <div className="form-group">
+                            <label>Confirmar Nueva Contraseña</label>
+                            <div className="input-icon-wrapper">
+                                <input type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
+                                <button type="button" className="password-toggle-btn" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
+                                    <i className={`fas ${showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                                </button>
+                            </div>
+                        </div>
+                        {error && <p className="error" style={{marginTop: 0, marginBottom: '1rem'}}>{error}</p>}
+                        <div className="button-group-stacked">
+                            <button type="submit">Restablecer Contraseña</button>
+                        </div>
+                    </form>
+                );
+            case 'success':
+                return (
+                    <div className="text-center">
+                        <i className="fas fa-check-circle" style={{fontSize: '3rem', color: 'var(--success-color)', marginBottom: '1rem'}}></i>
+                        <p>Tu contraseña ha sido actualizada con éxito.</p>
+                        <div className="button-group-stacked">
+                            <button type="button" onClick={onBackToLogin}>
+                                Ir a Iniciar Sesión
+                            </button>
+                        </div>
+                    </div>
+                );
+        }
+    };
+
+    return (
+        <div className="container">
+            <Logo />
+            <h1>Restablecer Contraseña</h1>
+            {renderContent()}
+        </div>
+    );
+};
+
+const NotificationPanel = ({ user, notifications, onNotificationClick, onMarkAllRead, onClose }: { user: CurrentUser, notifications: Notification[], onNotificationClick: (notification: Notification) => void, onMarkAllRead: () => void, onClose: () => void }) => {
+    const userNotifications = notifications
+        .filter(n => n.recipientEmail === user.email)
+        .sort((a, b) => b.timestamp - a.timestamp);
+
+    const getIcon = (type: Notification['type']) => {
+        switch (type) {
+            case 'message': return 'fa-comment-dots';
+            case 'announcement': return 'fa-bullhorn';
+            case 'approval': return 'fa-user-check';
+            case 'folio': return 'fa-file-alt';
+            default: return 'fa-info-circle';
+        }
+    };
+
+    return (
+        <div className="notifications-panel">
+            <div className="notifications-panel-header">
+                <h3>Notificaciones</h3>
+                <button onClick={onMarkAllRead} className="mark-all-read-btn">Marcar todas como leídas</button>
+            </div>
+            <div className="notifications-panel-body">
+                {userNotifications.length > 0 ? (
+                    userNotifications.map(notif => (
+                        <div key={notif.id} className={`notification-item ${!notif.read ? 'unread' : ''}`} onClick={() => onNotificationClick(notif)}>
+                            <i className={`fas ${getIcon(notif.type)} notification-icon`}></i>
+                            <div className="notification-content">
+                                <p>{notif.message}</p>
+                                <span className="notification-timestamp">{formatRelativeTime(notif.timestamp)}</span>
+                            </div>
+                        </div>
+                    ))
+                ) : (
+                    <div className="no-notifications">
+                        <p>No tienes notificaciones nuevas.</p>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+
+// --- DASHBOARD COMPONENT ---
+const Dashboard = ({ user, onLogout, users, onUpdateUser, onApproveUser, onDeleteUser, onUpdateUserPosition, folios, onAddFolio, onUpdateFoliosFromFile, onUpdateFolioStatus, openCamera, announcements, onAddAnnouncement, onUploadPayrollDocs, payrollDocs, followers, likes, posts, onAddPost, onToggleFollow, onIncrementLike, messages, onSendMessage, activityLog, notifications, onMarkNotificationRead, onMarkAllNotificationsRead }) => {
+    const [activeView, setActiveView] = useState('profile');
+    const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+    const notificationsRef = useRef<HTMLDivElement>(null);
+    
+    const unreadNotificationsCount = notifications.filter(n => n.recipientEmail === user.email && !n.read).length;
 
     useEffect(() => {
-        // Calculate pending users on initial load and when users change
-        const count = Object.values(users).filter(u => u.status === 'pending').length;
-        setPendingUsersCount(count);
-    }, [users]);
-    
-    // Camera state
-    const [isCameraOpen, setIsCameraOpen] = useState(false);
+        const handleClickOutside = (event: MouseEvent) => {
+            if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
+                setIsNotificationsOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+        };
+    }, []);
+
+    const handleNotificationClick = (notification: Notification) => {
+        onMarkNotificationRead(notification.id);
+        setActiveView(notification.link);
+        setIsNotificationsOpen(false);
+    };
+
+    const renderView = () => {
+        switch (activeView) {
+            case 'profile':
+                return <ProfileView user={user} folios={folios} onLogout={onLogout} onEdit={() => setActiveView('editProfile')} followers={followers} likes={likes} posts={posts} onAddPost={onAddPost} onUpdateUser={onUpdateUser} users={users} onToggleFollow={onToggleFollow} onIncrementLike={onIncrementLike} messages={messages} onSendMessage={onSendMessage} />;
+            case 'editProfile':
+                return <EditProfileView user={user} onUpdateUser={onUpdateUser} onCancel={() => setActiveView('profile')} openCamera={openCamera} />;
+            case 'folios':
+                return <FoliosView user={user} folios={folios} onAddFolio={onAddFolio} users={users} onUploadPayrollDocs={onUploadPayrollDocs} />;
+            case 'buscarFolios':
+                return <BuscarFoliosView folios={folios} user={user} onUpdateFolioStatus={onUpdateFolioStatus} />;
+            case 'announcements':
+                return <AnnouncementsView user={user} announcements={announcements} users={users} onAddAnnouncement={onAddAnnouncement} />;
+            case 'payroll':
+                return <PayrollView user={user} folios={folios} payrollDocs={payrollDocs} />;
+            case 'controlPanel':
+                 return user.role === 'admin' ? <ControlPanelView user={user} users={users} onApproveUser={onApproveUser} onDeleteUser={onDeleteUser} onUpdateUserPosition={onUpdateUserPosition} folios={folios} onUpdateFoliosFromFile={onUpdateFoliosFromFile} activityLog={activityLog} /> : null;
+            default:
+                return <ProfileView user={user} folios={folios} onLogout={onLogout} onEdit={() => setActiveView('editProfile')} followers={followers} likes={likes} posts={posts} onAddPost={onAddPost} onUpdateUser={onUpdateUser} users={users} onToggleFollow={onToggleFollow} onIncrementLike={onIncrementLike} messages={messages} onSendMessage={onSendMessage} />;
+        }
+    };
+
+    return (
+        <div className="dashboard-container">
+            <div className="sidebar">
+                <div className="sidebar-header">
+                     <Logo />
+                </div>
+                <ul>
+                    <li className={activeView === 'profile' || activeView === 'editProfile' ? 'active' : ''}>
+                        <button onClick={() => setActiveView('profile')}>
+                            <i className="fas fa-user-circle"></i> Mi Perfil
+                        </button>
+                    </li>
+                    <li className={activeView === 'folios' ? 'active' : ''}>
+                        <button onClick={() => setActiveView('folios')}>
+                            <i className="fas fa-file-alt"></i> Registro de Folios
+                        </button>
+                    </li>
+                    <li className={activeView === 'buscarFolios' ? 'active' : ''}>
+                        <button onClick={() => setActiveView('buscarFolios')}>
+                             <i className="fas fa-search"></i> Buscar Folios
+                        </button>
+                    </li>
+                    <li className={activeView === 'payroll' ? 'active' : ''}>
+                        <button onClick={() => setActiveView('payroll')}>
+                             <i className="fas fa-money-check-alt"></i> Nóminas
+                        </button>
+                    </li>
+                    <li className={activeView === 'announcements' ? 'active' : ''}>
+                        <button onClick={() => setActiveView('announcements')}>
+                            <i className="fas fa-bullhorn"></i> Anuncios
+                        </button>
+                    </li>
+                    {user.role === 'admin' && (
+                        <li className={activeView === 'controlPanel' ? 'active' : ''}>
+                            <button onClick={() => setActiveView('controlPanel')}>
+                                <i className="fas fa-cogs"></i> Panel de Control
+                            </button>
+                        </li>
+                    )}
+                </ul>
+                <div className="sidebar-footer">
+                    <div ref={notificationsRef} className="notifications-wrapper">
+                        <button className="notifications-bell" onClick={() => setIsNotificationsOpen(prev => !prev)} aria-label="Toggle notifications">
+                            <i className="fas fa-bell"></i>
+                            {unreadNotificationsCount > 0 && <span className="notification-badge">{unreadNotificationsCount}</span>}
+                        </button>
+                        {isNotificationsOpen && (
+                            <NotificationPanel
+                                user={user}
+                                notifications={notifications}
+                                onNotificationClick={handleNotificationClick}
+                                onMarkAllRead={onMarkAllNotificationsRead}
+                                onClose={() => setIsNotificationsOpen(false)}
+                            />
+                        )}
+                    </div>
+                </div>
+            </div>
+            <div className="dashboard-content">
+                {renderView()}
+            </div>
+        </div>
+    );
+};
+
+// --- CAMERA COMPONENT ---
+const CameraComponent = ({ onCapture, onClose }: { onCapture: (dataUrl: string) => void, onClose: () => void }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [imageCallback, setImageCallback] = useState<(dataUrl: string) => void>(() => () => {});
 
-    const openCamera = (callback: (dataUrl: string) => void) => {
-        setImageCallback(() => callback);
-        setIsCameraOpen(true);
-        navigator.mediaDevices.getUserMedia({ video: true })
-            .then(stream => {
+    useEffect(() => {
+        let stream: MediaStream | null = null;
+        
+        const startCamera = async () => {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 if (videoRef.current) {
                     videoRef.current.srcObject = stream;
                 }
-            })
-            .catch(err => {
-                console.error("Error accessing camera: ", err);
-                setError("No se pudo acceder a la cámara. Verifique los permisos.");
-                setIsCameraOpen(false);
-            });
-    };
+            } catch (err) {
+                console.error("Error accessing camera:", err);
+                alert("No se pudo acceder a la cámara. Por favor, revise los permisos.");
+                onClose();
+            }
+        };
 
-    const captureImage = () => {
+        startCamera();
+
+        return () => {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+        };
+    }, [onClose]);
+
+    const handleCapture = () => {
         if (videoRef.current && canvasRef.current) {
-            const context = canvasRef.current.getContext('2d');
+            const video = videoRef.current;
+            const canvas = canvasRef.current;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const context = canvas.getContext('2d');
             if (context) {
-                canvasRef.current.width = videoRef.current.videoWidth;
-                canvasRef.current.height = videoRef.current.videoHeight;
-                context.drawImage(videoRef.current, 0, 0, videoRef.current.videoWidth, videoRef.current.videoHeight);
-                const dataUrl = canvasRef.current.toDataURL('image/jpeg');
-                imageCallback(dataUrl);
-                closeCamera();
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const dataUrl = canvas.toDataURL('image/png');
+                onCapture(dataUrl);
+                onClose();
             }
         }
     };
 
-    const closeCamera = () => {
-        if (videoRef.current && videoRef.current.srcObject) {
-            const stream = videoRef.current.srcObject as MediaStream;
-            stream.getTracks().forEach(track => track.stop());
-            videoRef.current.srcObject = null;
+    return (
+        <div className="camera-modal">
+            <div className="camera-container">
+                <video ref={videoRef} autoPlay playsInline muted></video>
+                <canvas ref={canvasRef} style={{ display: 'none' }}></canvas>
+                <div className="button-group">
+                    <button type="button" className="secondary-button" onClick={onClose}>Cancelar</button>
+                    <button onClick={handleCapture}>Tomar Foto</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
+// --- MAIN APP COMPONENT ---
+const App = () => {
+    const [users, setUsers] = useState<{ [key: string]: User }>(() => {
+        const savedUsers = localStorage.getItem('users');
+        return savedUsers ? JSON.parse(savedUsers) : storedUsers;
+    });
+
+    const [currentUser, setCurrentUser] = useState<CurrentUser | null>(() => {
+        const savedUser = localStorage.getItem('currentUser');
+        if (savedUser) {
+            const parsedUser = JSON.parse(savedUser);
+            // Re-validate with stored users in case of data changes
+            if (users[parsedUser.email]) {
+                return { ...users[parsedUser.email], email: parsedUser.email };
+            }
         }
-        setIsCameraOpen(false);
+        return null;
+    });
+    
+    const [folios, setFolios] = useState<Folio[]>(() => {
+        const savedFolios = localStorage.getItem('folios');
+        return savedFolios ? JSON.parse(savedFolios) : [];
+    });
+
+    const [announcements, setAnnouncements] = useState<Announcement[]>(() => {
+        const savedAnnouncements = localStorage.getItem('announcements');
+        const defaultAnnouncements: Announcement[] = [
+            { id: 'a-1', author: 'Edgar Lovera (Creador)', date: new Date().toLocaleDateString('es-ES'), text: '¡Bienvenidos a la nueva plataforma! Espero que la disfruten.' }
+        ];
+        return savedAnnouncements ? JSON.parse(savedAnnouncements) : defaultAnnouncements;
+    });
+    
+    const [payrollDocs, setPayrollDocs] = useState<{ [key: string]: PayrollDocument }>(() => {
+        const savedDocs = sessionStorage.getItem('payrollDocs');
+        return savedDocs ? JSON.parse(savedDocs) : {};
+    });
+
+    const [followers, setFollowers] = useState<{ [key: string]: string[] }>(() => {
+        const saved = localStorage.getItem('followers');
+        return saved ? JSON.parse(saved) : {};
+    });
+
+    const [likes, setLikes] = useState<{ [key: string]: number }>(() => {
+        const saved = localStorage.getItem('likes');
+        return saved ? JSON.parse(saved) : {};
+    });
+
+    const [posts, setPosts] = useState<Post[]>(() => {
+        const saved = localStorage.getItem('posts');
+        return saved ? JSON.parse(saved) : [];
+    });
+    
+    const [messages, setMessages] = useState<Message[]>(() => {
+        const saved = localStorage.getItem('messages');
+        return saved ? JSON.parse(saved) : [];
+    });
+
+    const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>(() => {
+        const savedLog = localStorage.getItem('activityLog');
+        return savedLog ? JSON.parse(savedLog) : [];
+    });
+
+    const [notifications, setNotifications] = useState<Notification[]>(() => {
+        const saved = localStorage.getItem('notifications');
+        return saved ? JSON.parse(saved) : [];
+    });
+
+    const [rememberMe, setRememberMe] = useState(() => {
+        return localStorage.getItem('rememberMe') === 'true';
+    });
+    const [authView, setAuthView] = useState<'login' | 'register' | 'forgotPassword' | 'success'>('login');
+    const [loginError, setLoginError] = useState('');
+    const [isCameraOpen, setIsCameraOpen] = useState(false);
+    const [cameraCallback, setCameraCallback] = useState<(dataUrl: string) => void>(() => () => {});
+
+
+    useEffect(() => { localStorage.setItem('users', JSON.stringify(users)); }, [users]);
+    useEffect(() => { localStorage.setItem('folios', JSON.stringify(folios)); }, [folios]);
+    useEffect(() => { localStorage.setItem('announcements', JSON.stringify(announcements)); }, [announcements]);
+    useEffect(() => { sessionStorage.setItem('payrollDocs', JSON.stringify(payrollDocs)); }, [payrollDocs]);
+    useEffect(() => { localStorage.setItem('followers', JSON.stringify(followers)); }, [followers]);
+    useEffect(() => { localStorage.setItem('likes', JSON.stringify(likes)); }, [likes]);
+    useEffect(() => { localStorage.setItem('posts', JSON.stringify(posts)); }, [posts]);
+    useEffect(() => { localStorage.setItem('messages', JSON.stringify(messages)); }, [messages]);
+    useEffect(() => { localStorage.setItem('activityLog', JSON.stringify(activityLog)); }, [activityLog]);
+    useEffect(() => { localStorage.setItem('notifications', JSON.stringify(notifications)); }, [notifications]);
+    
+    useEffect(() => {
+        localStorage.setItem('rememberMe', rememberMe.toString());
+
+        // If the user is logged out, ensure their session is cleared from storage.
+        if (!currentUser) {
+            localStorage.removeItem('currentUser');
+            return;
+        }
+
+        // If the user is logged in, decide whether to store their session.
+        if (rememberMe) {
+            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        } else {
+            // If they don't want to be remembered, clear any pre-existing stored session.
+            localStorage.removeItem('currentUser');
+        }
+    }, [currentUser, rememberMe]);
+    
+    const addLogEntry = (user: {email: string, fullName: string}, action: ActivityLogEntry['action'], details?: string) => {
+        const newEntry: ActivityLogEntry = {
+            id: `log-${Date.now()}`,
+            timestamp: Date.now(),
+            userEmail: user.email,
+            userName: user.fullName,
+            action,
+            details
+        };
+        setActivityLog(prev => [newEntry, ...prev]);
     };
 
+    const addNotification = (recipients: string[], type: Notification['type'], message: string, link: string) => {
+        const newNotifications: Notification[] = recipients.map(email => ({
+            id: `notif-${Date.now()}-${Math.random()}`,
+            recipientEmail: email,
+            type,
+            message,
+            link,
+            timestamp: Date.now(),
+            read: false
+        }));
+        setNotifications(prev => [...newNotifications, ...prev]);
+    };
 
-    // FIX: Refactored to use Object.entries with explicit typing to prevent 'user' from being inferred as 'unknown', resolving an error on 'userFound.status'.
-    const handleLogin = (emailOrUsername: string, pass: string) => {
-        setError('');
+    const handleMarkNotificationRead = (id: string) => {
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+    };
 
-        const userEntry = Object.entries(users).find(
-            ([key, user]: [string, User]) =>
-                (user.username.toLowerCase() === emailOrUsername.toLowerCase() ||
-                    key.toLowerCase() === emailOrUsername.toLowerCase()) &&
-                user.password === pass
-        );
-        
-        if (userEntry) {
-            const [userKey, userFound] = userEntry;
-            if (userFound.status === 'pending') {
-                setError('Su cuenta está pendiente de aprobación por un administrador.');
-// FIX: The `...userFound` spread operation was failing because `userFound` was inferred as 'unknown'. Adding explicit types to the `find` method callback resolves this by ensuring `userFound` is correctly typed as 'User'.
+    const handleMarkAllNotificationsRead = () => {
+        if (!currentUser) return;
+        setNotifications(prev => prev.map(n => (n.recipientEmail === currentUser.email ? { ...n, read: true } : n)));
+    };
+
+    const handleLogin = (e: FormEvent) => {
+        e.preventDefault();
+        const formData = new FormData(e.target as HTMLFormElement);
+        const identifier = formData.get('identifier') as string;
+        const password = formData.get('password') as string;
+
+        let foundUser: { email: string, data: User } | null = null;
+        const lowerIdentifier = identifier.toLowerCase();
+
+        for (const email in users) {
+            const user = users[email];
+            if (
+                email.toLowerCase() === lowerIdentifier ||
+                user.username.toLowerCase() === lowerIdentifier ||
+                user.phone === identifier
+            ) {
+                foundUser = { email, data: user };
+                break;
+            }
+        }
+
+        if (foundUser && foundUser.data.password === password) {
+             if (foundUser.data.status === 'approved') {
+                const loggedInUser = { ...foundUser.data, email: foundUser.email };
+                setCurrentUser(loggedInUser);
+                addLogEntry({email: loggedInUser.email, fullName: loggedInUser.fullName}, 'login');
+                setLoginError('');
             } else {
-                setCurrentUser({ ...userFound, email: userKey });
-                setIsLoggedIn(true);
-                setCurrentView('profile');
+                setLoginError('Tu cuenta está pendiente de aprobación por un administrador.');
             }
         } else {
-            setError('Usuario o contraseña incorrectos.');
+            setLoginError('Email, usuario o teléfono, o contraseña incorrectos.');
         }
     };
 
     const handleLogout = () => {
-        setIsLoggedIn(false);
+        if (currentUser) {
+            addLogEntry(currentUser, 'logout');
+        }
         setCurrentUser(null);
-        setCurrentView('profile');
-    };
-
-    const handleRegister = (newUser: User, email: string) => {
-        setRegistrationSuccess('');
-        // Error handling for duplicates is now client-side in RegisterScreen
-        setUsers(prevUsers => ({ ...prevUsers, [email]: newUser }));
-        setRegistrationSuccess('¡Registro exitoso! Su cuenta está pendiente de aprobación por un administrador.');
-        setIsRegistering(false);
-    };
-
-    const handleAddFolio = (folio: Folio) => {
-        setFolios(prevFolios => [...prevFolios, folio]);
+        // The useEffect hook for [currentUser, rememberMe] will handle clearing localStorage.
     };
     
-    const handleUpdateFolios = (updatedFolios: Folio[]) => {
-        setFolios(updatedFolios);
+    const handleRegister = (newUser: User, email: string) => {
+        const providedEmail = email.trim().toLowerCase();
+        let userKey = providedEmail;
+    
+        if (!userKey) {
+            // Generate a unique, non-routable email as a key if none is provided
+            userKey = `${newUser.username.toLowerCase().replace(/\s/g, '')}@hdreams.local`;
+            if (users[userKey]) {
+                alert('Este nombre de usuario ya está en uso sin un email. Por favor, proporciona un email o elige otro nombre de usuario.');
+                return;
+            }
+        } else {
+            // If email was provided, check if it already exists
+            if (users[userKey]) {
+                alert('Este email ya está registrado.');
+                return;
+            }
+        }
+    
+        setUsers(prev => ({ ...prev, [userKey]: newUser }));
+        setAuthView('success');
+    };
+    
+    const handlePasswordReset = (email: string, newPass: string) => {
+        const userEmailKey = Object.keys(users).find(key => key.toLowerCase() === email.toLowerCase());
+        if (userEmailKey) {
+            setUsers(prev => ({
+                ...prev,
+                [userEmailKey]: { ...prev[userEmailKey], password: newPass }
+            }));
+        }
+    };
+    
+    const handleUpdateUser = (updatedData: Partial<User>, email: string) => {
+        const userToUpdate = users[email];
+        if (userToUpdate) {
+            setUsers(prev => ({
+                ...prev,
+                [email]: { ...prev[email], ...updatedData }
+            }));
+            if (currentUser && currentUser.email === email) {
+                setCurrentUser(prev => prev ? { ...prev, ...updatedData } : null);
+            }
+            // Only log and show alert for full profile updates, not just cover photo
+            if (Object.keys(updatedData).length > 1) {
+                addLogEntry({ email, fullName: userToUpdate.fullName }, 'profile_update');
+                alert('Perfil actualizado con éxito!');
+            }
+        }
     };
 
-    const handleAddAnnouncement = (announcement: Announcement) => {
-        setAnnouncements(prev => [...prev, announcement]);
-        setNewAnnouncement(true);
+    const handleUpdateUserPosition = (email: string, newPosition: string) => {
+        setUsers(prev => {
+            if (prev[email]) {
+                return {
+                    ...prev,
+                    [email]: { ...prev[email], currentPosition: newPosition }
+                };
+            }
+            return prev;
+        });
+    };
+
+    const handleApproveUser = (email: string) => {
+        setUsers(prev => ({
+            ...prev,
+            [email]: { ...prev[email], status: 'approved' }
+        }));
+        addNotification([email], 'approval', '¡Felicidades! Tu cuenta ha sido aprobada.', 'profile');
+    };
+
+    const handleDeleteUser = (email: string) => {
+        setUsers(prev => {
+            const newUsers = { ...prev };
+            delete newUsers[email];
+            return newUsers;
+        });
+    };
+    
+    const handleAddFolio = (folio: Folio) => {
+        setFolios(prev => [...prev, folio]);
+        if (currentUser) {
+            addLogEntry(currentUser, 'folio_registration', `Cliente: ${folio.clientName}`);
+        }
+    };
+
+    const handleUpdateFolioStatus = (folioId: string, newStatus: string) => {
+        let recipientEmail = '';
+        const updatedFolios = folios.map(f => {
+            if (f.id === folioId) {
+                // FIX: Explicitly type the destructured `user` parameter to fix type inference issue.
+                const registeredByUser = Object.entries(users).find(([, user]: [string, User]) => user.fullName === f.registeredBy);
+                if (registeredByUser) {
+                    recipientEmail = registeredByUser[0];
+                }
+                return { ...f, status: newStatus };
+            }
+            return f;
+        });
+        setFolios(updatedFolios);
+        
+        const targetFolio = updatedFolios.find(f => f.id === folioId);
+        if (targetFolio && recipientEmail) {
+            addNotification([recipientEmail], 'folio', `El estado del folio para "${targetFolio.clientName}" se actualizó a: ${newStatus}`, 'buscarFolios');
+        }
+    };
+    
+    const handleUpdateFoliosFromFile = (file: File) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            try {
+                const text = event.target?.result as string;
+                const rows = text.split('\n').slice(1); // Skip header
+                const updatedFoliosMap: Map<string, Folio> = new Map(folios.map(f => [f.id, { ...f }]));
+
+                rows.forEach(row => {
+                    if (!row.trim()) return;
+                    const values = row.split(',').map(v => v.trim().replace(/"/g, ''));
+                    const [id, regDate, client, cell, email, siac, clientType, serviceType, reqService, pkg, registeredBy] = values;
+                    
+                    if (!id) {
+                        return; // Skip rows that don't have an ID.
+                    }
+                    
+                    const existingFolio = updatedFoliosMap.get(id);
+                    
+                    const csvData = {
+                        registrationDate: regDate, clientName: client, contactCell: cell,
+                        email: email, siacFolioNumber: siac, clientType: clientType,
+                        serviceType: serviceType, requestedService: reqService,
+                        solicitedPackage: pkg, registeredBy: registeredBy
+                    };
+
+                    const folioUpdate: Folio = { 
+                        ...(existingFolio || {
+                            id,
+                            documents: {},
+                            status: 'Registrado',
+                            registrationDate: '',
+                            clientName: '',
+                            contactCell: '',
+                            email: '',
+                            siacFolioNumber: '',
+                            clientType: '',
+                            serviceType: '',
+                            requestedService: '',
+                            solicitedPackage: '',
+                            registeredBy: ''
+                        }),
+                        ...csvData
+                    };
+                    
+                    updatedFoliosMap.set(id, folioUpdate);
+                });
+
+                setFolios(Array.from(updatedFoliosMap.values()));
+
+            } catch (e) {
+                if (e instanceof Error) {
+                   console.error(`Error al procesar el archivo: ${e.message}`);
+                } else {
+                   console.error('Ocurrió un error desconocido al procesar el archivo.', e);
+                }
+            }
+        };
+        reader.onerror = () => {
+            console.error("Error al leer el archivo.");
+        };
+        reader.readAsText(file);
+    };
+
+    const handleAddAnnouncement = (text: string, image: string | null) => {
+        if (!currentUser) return;
+        const newAnnouncement: Announcement = {
+            id: `a-${Date.now()}`,
+            author: currentUser.fullName,
+            date: new Date().toLocaleDateString('es-ES'),
+            text,
+            image,
+        };
+        setAnnouncements(prev => [newAnnouncement, ...prev]);
+        const recipients = Object.keys(users).filter(email => users[email].role !== 'admin' && email !== currentUser.email);
+        addNotification(recipients, 'announcement', 'Se ha publicado un nuevo anuncio.', 'announcements');
+    };
+    
+    const handleUploadPayrollDocs = (key: string, docs: PayrollDocument) => {
+        setPayrollDocs(prev => ({ ...prev, [key]: { ...prev[key], ...docs } }));
+    };
+
+    const handleToggleFollow = (targetEmail: string) => {
+        if (!currentUser) return;
+        const myEmail = currentUser.email;
+        setFollowers(prev => {
+            const myFollows = prev[myEmail] || [];
+            if (myFollows.includes(targetEmail)) {
+                return { ...prev, [myEmail]: myFollows.filter(e => e !== targetEmail) };
+            } else {
+                return { ...prev, [myEmail]: [...myFollows, targetEmail] };
+            }
+        });
+    };
+    
+    const handleIncrementLike = (targetEmail: string) => {
+        setLikes(prev => ({ ...prev, [targetEmail]: (prev[targetEmail] || 0) + 1 }));
     };
 
     const handleAddPost = (text: string, image: string | null) => {
         if (!currentUser) return;
         const newPost: Post = {
-            id: `P-${Date.now()}`,
+            id: `p-${Date.now()}`,
             authorEmail: currentUser.email,
             text,
             image,
-            date: new Date().toLocaleString('es-ES', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+            date: new Date().toLocaleString('es-ES'),
         };
-        setPosts(prevPosts => [newPost, ...prevPosts]);
-    };
-
-    const handleApproveUser = (email: string) => {
-        setUsers(prevUsers => ({
-            ...prevUsers,
-            [email]: { ...prevUsers[email], status: 'approved' }
-        }));
-    };
-
-    const handleDeleteUser = (email: string) => {
-        setConfirmationModal({
-            message: `¿Está seguro de que desea eliminar al usuario ${users[email].fullName}? Esta acción no se puede deshacer.`,
-            onConfirm: () => {
-                const newUsers = { ...users };
-                delete newUsers[email];
-                setUsers(newUsers);
-                setConfirmationModal(null);
-            }
-        });
-    };
-    
-    const handleUpdateUser = (updatedData: Partial<User>, email: string) => {
-        if (!users[email]) return; // Safety check
-        const updatedUser: User = { ...users[email], ...updatedData };
-        setUsers(prevUsers => ({
-            ...prevUsers,
-            [email]: updatedUser
-        }));
-        setCurrentUser({ ...updatedUser, email });
-        setCurrentView('profile');
-        alert('Perfil actualizado con éxito!');
-    };
-
-    const handleUploadPayrollDocs = (key: string, docs: PayrollDocument) => {
-        setPayrollDocuments(prev => ({ ...prev, [key]: { ...prev[key], ...docs } }));
-    };
-
-    const handleFollow = (targetUserEmail: string) => {
-        if (!currentUser) return;
-        const currentFollowers = followers[targetUserEmail] || [];
-        const isFollowing = currentFollowers.includes(currentUser.email);
-
-        setFollowers(prev => ({
-            ...prev,
-            [targetUserEmail]: isFollowing
-                ? currentFollowers.filter(email => email !== currentUser.email)
-                : [...currentFollowers, currentUser.email]
-        }));
-    };
-
-    const handleLike = (targetUserEmail: string) => {
-        setLikes(prev => ({
-            ...prev,
-            [targetUserEmail]: (prev[targetUserEmail] || 0) + 1
-        }));
+        setPosts(prev => [newPost, ...prev]);
     };
 
     const handleSendMessage = (receiverEmail: string, text: string) => {
-        if (!currentUser || !text.trim()) return;
+        if (!currentUser) return;
         const newMessage: Message = {
-            id: `M-${Date.now()}`,
+            id: `m-${Date.now()}`,
             senderEmail: currentUser.email,
             receiverEmail,
             text,
@@ -2209,386 +3535,82 @@ const App = () => {
             read: false,
         };
         setMessages(prev => [...prev, newMessage]);
+        addNotification([receiverEmail], 'message', `Nuevo mensaje de ${currentUser.fullName}`, 'profile');
     };
-
-    const handleMarkMessagesAsRead = (senderEmail: string) => {
-         if (!currentUser) return;
-         setMessages(prev => prev.map(msg =>
-            msg.senderEmail === senderEmail && msg.receiverEmail === currentUser.email && !msg.read
-                ? { ...msg, read: true }
-                : msg
-        ));
-    };
-
-    if (isLoggedIn && currentUser) {
-        const unreadMessagesCount = messages.filter(
-            msg => msg.receiverEmail === currentUser.email && !msg.read
-        ).length;
-
-        return (
-            <div className="dashboard-container">
-                <aside className="sidebar">
-                    <div className="sidebar-header">
-                        <h3>HDreamsAPP</h3>
-                    </div>
-                    <ul>
-                        <li className={currentView === 'profile' || currentView === 'editProfile' ? 'active' : ''}>
-                            <button onClick={() => setCurrentView('profile')}>
-                                <i className="fas fa-user"></i> <span>Mi Perfil</span>
-                            </button>
-                        </li>
-                        <li className={currentView === 'folios' ? 'active' : ''}>
-                            <button onClick={() => setCurrentView('folios')}>
-                                <i className="fas fa-file-alt"></i> <span>Registro de Folios</span>
-                            </button>
-                        </li>
-                        <li className={currentView === 'searchFolios' ? 'active' : ''}>
-                            <button onClick={() => setCurrentView('searchFolios')}>
-                                <i className="fas fa-search"></i> <span>Buscar Folios</span>
-                            </button>
-                        </li>
-                         <li className={currentView === 'announcements' ? 'active' : ''}>
-                            <button onClick={() => { setCurrentView('announcements'); setNewAnnouncement(false); }}>
-                                <i className="fas fa-bullhorn"></i> <span>Anuncios</span>
-                                {newAnnouncement && <span className="notification-badge">!</span>}
-                            </button>
-                        </li>
-                         <li className={currentView === 'socials' ? 'active' : ''}>
-                            <button onClick={() => setCurrentView('socials')}>
-                                <i className="fas fa-heart"></i> <span>Sociales</span>
-                            </button>
-                        </li>
-                        <li className={currentView === 'chat' ? 'active' : ''}>
-                            <button onClick={() => setCurrentView('chat')}>
-                                <i className="fas fa-comments"></i> <span>Chat</span>
-                                {unreadMessagesCount > 0 && <span className="notification-badge">{unreadMessagesCount}</span>}
-                            </button>
-                        </li>
-                        <li className={currentView === 'payroll' ? 'active' : ''}>
-                            <button onClick={() => setCurrentView('payroll')}>
-                                <i className="fas fa-money-check-alt"></i> <span>Nominas</span>
-                            </button>
-                        </li>
-                         {currentUser.username === 'EdgarLovera' && (
-                             <li className={currentView === 'controlPanel' ? 'active' : ''}>
-                                <button onClick={() => setCurrentView('controlPanel')}>
-                                    <i className="fas fa-cogs"></i> <span>Panel de Control</span>
-                                     {pendingUsersCount > 0 && <span className="notification-badge">{pendingUsersCount}</span>}
-                                </button>
-                            </li>
-                         )}
-                    </ul>
-                </aside>
-                <main className="dashboard-content">
-                    {currentView === 'profile' && <ProfileView user={currentUser} folios={folios} onLogout={handleLogout} onEdit={() => setCurrentView('editProfile')} followers={followers} likes={likes} posts={posts} onAddPost={handleAddPost} />}
-                    {currentView === 'editProfile' && <EditProfileView user={currentUser} onUpdateUser={handleUpdateUser} onCancel={() => setCurrentView('profile')} openCamera={openCamera} />}
-                    {currentView === 'folios' && <FoliosView user={currentUser} folios={folios} onAddFolio={handleAddFolio} />}
-                    {currentView === 'searchFolios' && <BuscarFoliosView folios={folios} />}
-                    {currentView === 'announcements' && <AnnouncementsView user={currentUser} users={users} announcements={announcements} onAddAnnouncement={handleAddAnnouncement} />}
-                    {currentView === 'socials' && <SocialsView currentUser={currentUser} users={users} followers={followers} likes={likes} onFollow={handleFollow} onLike={handleLike} />}
-                    {currentView === 'chat' && <ChatView currentUser={currentUser} users={users} messages={messages} onSendMessage={handleSendMessage} onMarkMessagesAsRead={handleMarkMessagesAsRead} />}
-                    {currentView === 'payroll' && <PayrollView user={currentUser} folios={folios} payrollDocuments={payrollDocuments} />}
-                     {currentView === 'controlPanel' && currentUser.username === 'EdgarLovera' && (
-                        <ControlPanelView 
-                            users={users} 
-                            folios={folios}
-                            onApproveUser={handleApproveUser} 
-                            onDeleteUser={handleDeleteUser}
-                            onUploadPayrollDocs={handleUploadPayrollDocs}
-                            onUpdateFolios={handleUpdateFolios}
-                        />
-                     )}
-                </main>
-                 {confirmationModal && (
-                    <ConfirmationModal
-                        message={confirmationModal.message}
-                        onConfirm={confirmationModal.onConfirm}
-                        onCancel={() => setConfirmationModal(null)}
-                    />
-                )}
-            </div>
-        );
-    }
     
+    const openCamera = (callback: (dataUrl: string) => void) => {
+        setCameraCallback(() => callback);
+        setIsCameraOpen(true);
+    };
+
+    // Add/remove class to body for auth page styling
+    useEffect(() => {
+        if (!currentUser) {
+            document.body.classList.add('auth-page');
+        } else {
+            document.body.classList.remove('auth-page');
+        }
+    }, [currentUser]);
+
+    if (!currentUser) {
+        switch(authView) {
+            case 'register':
+                return <RegistrationScreen onRegister={handleRegister} onSwitchToLogin={() => setAuthView('login')} />;
+            case 'success':
+                 return <RegistrationSuccessScreen onBackToLogin={() => setAuthView('login')} />;
+            case 'forgotPassword':
+                return <ForgotPasswordScreen users={users} onPasswordUpdated={handlePasswordReset} onBackToLogin={() => setAuthView('login')} />;
+            case 'login':
+            default:
+                return (
+                    <>
+                        <LoginScreen 
+                            onLogin={handleLogin} 
+                            onSwitchToRegister={() => setAuthView('register')}
+                            onForgotPassword={() => setAuthView('forgotPassword')}
+                            onRememberMeChange={(e) => setRememberMe(e.target.checked)}
+                            rememberMe={rememberMe}
+                        />
+                        {loginError && <p className="error">{loginError}</p>}
+                    </>
+                );
+        }
+    }
 
     return (
         <>
-            {isRegistering ? (
-                <RegisterScreen 
-                    onRegister={handleRegister} 
-                    onBackToLogin={() => { setIsRegistering(false); setError(''); setRegistrationSuccess(''); }} 
-                    users={users}
-                    registrationSuccess={registrationSuccess} 
-                    openCamera={openCamera}
-                />
-            ) : (
-                <LoginScreen 
-                    onLogin={handleLogin} 
-                    onGoToRegister={() => { setIsRegistering(true); setError(''); }} 
-                    error={error} 
-                />
-            )}
-             {isCameraOpen && (
-                <div className="camera-modal">
-                    <div className="camera-container">
-                        <video ref={videoRef} autoPlay playsInline></video>
-                        <canvas ref={canvasRef} style={{ display: 'none' }}></canvas>
-                        <div className="button-group">
-                            <button onClick={captureImage}><i className="fas fa-camera"></i> Capturar</button>
-                            <button onClick={closeCamera} className="secondary-button"><i className="fas fa-times"></i> Cancelar</button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <Dashboard 
+                user={currentUser} 
+                onLogout={handleLogout} 
+                users={users} 
+                onUpdateUser={handleUpdateUser} 
+                onApproveUser={handleApproveUser} 
+                onDeleteUser={handleDeleteUser}
+                onUpdateUserPosition={handleUpdateUserPosition}
+                folios={folios}
+                onAddFolio={handleAddFolio}
+                onUpdateFoliosFromFile={handleUpdateFoliosFromFile}
+                onUpdateFolioStatus={handleUpdateFolioStatus}
+                openCamera={openCamera}
+                announcements={announcements}
+                onAddAnnouncement={handleAddAnnouncement}
+                onUploadPayrollDocs={handleUploadPayrollDocs}
+                payrollDocs={payrollDocs}
+                followers={followers}
+                likes={likes}
+                posts={posts}
+                onAddPost={handleAddPost}
+                onToggleFollow={handleToggleFollow}
+                onIncrementLike={handleIncrementLike}
+                messages={messages}
+                onSendMessage={handleSendMessage}
+                activityLog={activityLog}
+                notifications={notifications}
+                onMarkNotificationRead={handleMarkNotificationRead}
+                onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+            />
+            {isCameraOpen && <CameraComponent onCapture={cameraCallback} onClose={() => setIsCameraOpen(false)} />}
         </>
-    );
-};
-
-const LoginScreen = ({ onLogin, onGoToRegister, error }: { onLogin: (email: string, pass: string) => void, onGoToRegister: () => void, error: string }) => {
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-
-    const handleSubmit = (e: FormEvent) => {
-        e.preventDefault();
-        onLogin(email, password);
-    };
-
-    return (
-        <div className="container">
-            <h1>Iniciar Sesión</h1>
-            <form onSubmit={handleSubmit}>
-                <div className="form-group input-icon-wrapper">
-                    <i className="fas fa-envelope input-icon"></i>
-                    <input type="text" placeholder="Email o Nombre de Usuario" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                </div>
-                <div className="form-group input-icon-wrapper">
-                     <i className="fas fa-lock input-icon"></i>
-                    <input type="password" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} required />
-                </div>
-                {error && <p className="error">{error}</p>}
-                <div className="button-group">
-                    <button type="submit">Entrar</button>
-                </div>
-            </form>
-             <div className="button-group" style={{ marginTop: '1rem' }}>
-                 <button onClick={onGoToRegister} className="secondary-button">Registrarse</button>
-             </div>
-        </div>
-    );
-};
-
-const RegisterScreen = ({ onRegister, onBackToLogin, users, registrationSuccess, openCamera }: { onRegister: (user: User, email: string) => void, onBackToLogin: () => void, users: { [key: string]: User }, registrationSuccess: string, openCamera: (cb: (dataUrl: string) => void) => void }) => {
-    const [email, setEmail] = useState('');
-    const [username, setUsername] = useState('');
-    const [password, setPassword] = useState('');
-    const [fullName, setFullName] = useState('');
-    const [age, setAge] = useState('');
-    const [dob, setDob] = useState('');
-    const [phone, setPhone] = useState('');
-    const [nationality, setNationality] = useState('México');
-    const [role, setRole] = useState('user');
-    const [profilePicture, setProfilePicture] = useState<string | null>(null);
-    const [ineOrCurp, setIneOrCurp] = useState('');
-    const [currentPosition, setCurrentPosition] = useState('');
-    const [assignedSupervisor, setAssignedSupervisor] = useState('');
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const [errors, setErrors] = useState<{ [key: string]: string }>({});
-
-    const validate = () => {
-        const validationErrors: { [key: string]: string } = {};
-
-        if (!email) {
-            validationErrors.email = "El correo es obligatorio.";
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            validationErrors.email = "Por favor, ingrese un correo válido.";
-        } else if (users[email]) {
-            validationErrors.email = 'Este correo electrónico ya está registrado.';
-        }
-
-        if (!username.trim()) {
-            validationErrors.username = "El nombre de usuario es obligatorio.";
-        } else if (Object.values(users).some(user => user.username.toLowerCase() === username.toLowerCase())) {
-            validationErrors.username = 'Este nombre de usuario ya está en uso.';
-        }
-
-        if (password.length < 6) validationErrors.password = "La contraseña debe tener al menos 6 caracteres.";
-        if (!fullName.trim()) validationErrors.fullName = "El nombre completo es obligatorio.";
-        
-        const ageNum = Number(age);
-        if (!age) {
-            validationErrors.age = "La edad es obligatoria.";
-        } else if (isNaN(ageNum) || ageNum < 18) {
-            validationErrors.age = "Debe ser un número y ser mayor de 18 años.";
-        }
-        
-        if (!dob) validationErrors.dob = "La fecha de nacimiento es obligatoria.";
-        
-        if (!phone.trim()) {
-            validationErrors.phone = "El teléfono es obligatorio.";
-        } else if (!/^\d{10}$/.test(phone)) {
-            validationErrors.phone = "El teléfono debe tener 10 dígitos.";
-        }
-        
-        if (role === 'user') {
-            if (!currentPosition.trim()) validationErrors.currentPosition = "El puesto actual es obligatorio.";
-            if (!assignedSupervisor.trim()) validationErrors.assignedSupervisor = "El supervisor asignado es obligatorio.";
-        }
-        
-        setErrors(validationErrors);
-        return Object.keys(validationErrors).length === 0;
-    };
-
-
-    const handleSubmit = (e: FormEvent) => {
-        e.preventDefault();
-        
-        if (!validate()) {
-            return;
-        }
-
-        const newUser: User = {
-            username,
-            password,
-            fullName,
-            age: Number(age),
-            dob,
-            phone,
-            nationality,
-            role,
-            profilePicture,
-            ineOrCurp,
-            currentPosition: role === 'user' ? currentPosition : undefined,
-            assignedSupervisor: role === 'user' ? assignedSupervisor : undefined,
-            status: 'pending'
-        };
-        onRegister(newUser, email);
-    };
-
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setProfilePicture(reader.result as string);
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    return (
-        <div className="container" style={{ maxWidth: '500px' }}>
-            <h1>Registro de Usuario</h1>
-            {registrationSuccess ? (
-                <div className="success">
-                    <p>{registrationSuccess}</p>
-                    <button onClick={onBackToLogin}>Volver al Inicio</button>
-                </div>
-            ) : (
-                <form onSubmit={handleSubmit} noValidate>
-                    <div className="form-group">
-                        <label>Rol</label>
-                        <select value={role} onChange={(e) => setRole(e.target.value)} >
-                            <option value="user">Usuario</option>
-                            <option value="admin">Administrador</option>
-                        </select>
-                    </div>
-                    <div className="form-group">
-                        <label>Nombre Completo</label>
-                        <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className={errors.fullName ? 'input-error' : ''} />
-                        {errors.fullName && <p className="field-error">{errors.fullName}</p>}
-                    </div>
-                    <div className="form-group">
-                        <label>Edad</label>
-                        <input type="number" value={age} onChange={(e) => setAge(e.target.value)} className={errors.age ? 'input-error' : ''} />
-                        {errors.age && <p className="field-error">{errors.age}</p>}
-                    </div>
-                    <div className="form-group">
-                        <label>Fecha de Nacimiento</label>
-                        <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className={errors.dob ? 'input-error' : ''} />
-                        {errors.dob && <p className="field-error">{errors.dob}</p>}
-                    </div>
-                    <div className="form-group">
-                        <label>Email</label>
-                        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={errors.email ? 'input-error' : ''} />
-                        {errors.email && <p className="field-error">{errors.email}</p>}
-                    </div>
-                    <div className="form-group">
-                        <label>Teléfono</label>
-                        <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={errors.phone ? 'input-error' : ''} />
-                        {errors.phone && <p className="field-error">{errors.phone}</p>}
-                    </div>
-                    <div className="form-group">
-                        <label>Nacionalidad</label>
-                        <select value={nationality} onChange={(e) => setNationality(e.target.value)} >
-                            {countries.map(country => <option key={country} value={country}>{country}</option>)}
-                        </select>
-                    </div>
-                    <div className="form-group">
-                        <label>INE o CURP</label>
-                        <input type="text" value={ineOrCurp} onChange={(e) => setIneOrCurp(e.target.value)} />
-                    </div>
-                    
-                    {role === 'user' && (
-                        <>
-                            <div className="form-group">
-                                <label>Puesto actual</label>
-                                <select value={currentPosition} onChange={(e) => setCurrentPosition(e.target.value)} className={errors.currentPosition ? 'input-error' : ''}>
-                                    <option value="">Seleccione un puesto</option>
-                                    <option value="Gerente 5 estrellas">Gerente 5 estrellas</option>
-                                    <option value="Asistente 4 estrellas">Asistente 4 estrellas</option>
-                                    <option value="Supervisor Líder 3 estrellas">Supervisor Líder 3 estrellas</option>
-                                    <option value="Supervisor 2 estrellas">Supervisor 2 estrellas</option>
-                                    <option value="Asesor 1 estrella">Asesor 1 estrella</option>
-                                </select>
-                                {errors.currentPosition && <p className="field-error">{errors.currentPosition}</p>}
-                            </div>
-                            <div className="form-group">
-                                <label>Supervisor Asignado</label>
-                                <input type="text" value={assignedSupervisor} onChange={(e) => setAssignedSupervisor(e.target.value)} className={errors.assignedSupervisor ? 'input-error' : ''} />
-                                {errors.assignedSupervisor && <p className="field-error">{errors.assignedSupervisor}</p>}
-                            </div>
-                        </>
-                    )}
-                    <div className="form-group">
-                        <label>Nombre de Usuario</label>
-                        <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} className={errors.username ? 'input-error' : ''} />
-                        {errors.username && <p className="field-error">{errors.username}</p>}
-                    </div>
-                    <div className="form-group">
-                        <label>Contraseña</label>
-                        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className={errors.password ? 'input-error' : ''} />
-                        {errors.password && <p className="field-error">{errors.password}</p>}
-                    </div>
-                     <div className="form-group">
-                        <label>Foto de perfil</label>
-                        <div className="profile-picture-section" style={{textAlign: 'left', marginTop: '0.5rem'}}>
-                            <div className="profile-picture-preview" style={{margin: '0 0 1rem 0'}}>
-                                <img src={profilePicture || 'https://storage.googleapis.com/aistudio-ux-team-assets/studio-assets/static/media/placeholder.237f3412.png'} alt="Vista previa" />
-                            </div>
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                onChange={handleImageUpload}
-                                style={{ display: 'none' }}
-                                accept="image/*"
-                            />
-                            <div className="button-group-stacked" style={{marginTop: 0, alignItems: 'flex-start'}}>
-                                <button type="button" className="secondary-button" onClick={() => fileInputRef.current?.click()} style={{width: 'auto'}}>
-                                    <i className="fas fa-image"></i> Subir desde Galería
-                                </button>
-                                <button type="button" className="secondary-button" onClick={() => openCamera(setProfilePicture)} style={{width: 'auto'}}>
-                                    <i className="fas fa-camera"></i> Tomar Foto
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="button-group">
-                        <button type="button" onClick={onBackToLogin} className="secondary-button">Volver</button>
-                        <button type="submit">Registrar</button>
-                    </div>
-                </form>
-            )}
-        </div>
     );
 };
 

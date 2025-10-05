@@ -1,5 +1,5 @@
 {
-  "name": "HDreamsApp2.0",
+  "name": "REGISTRO-HDreams",
   "description": "An application for user registration and login.",
   "requestFramePermissions": [
     "camera"
